@@ -12,6 +12,10 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import java.security.KeyStore
+import javax.crypto.spec.IvParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 
 data class VaultEntry(
     val id: String,
@@ -156,6 +160,64 @@ class VaultStore(context: Context) {
             error("تعذر حفظ إعدادات كلمة المرور الجديدة.")
         }
         sessionKey = newKey
+    }
+
+    fun isBiometricEnabled(): Boolean = prefs.contains("bio_iv") && prefs.contains("bio_blob")
+
+    @Synchronized fun prepareBiometricEnrollment(): Cipher {
+        check(sessionKey != null) { "افتح الخزنة أولاً" }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!keyStore.containsAlias("SYP_BIOMETRIC_KEY")) {
+            val generator = javax.crypto.KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val builder = KeyGenParameterSpec.Builder("SYP_BIOMETRIC_KEY",
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .setUserAuthenticationRequired(true)
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+            } else {
+                builder.setUserAuthenticationValidityDurationSeconds(-1)
+            }
+            generator.init(builder.build())
+            generator.generateKey()
+        }
+        val key = keyStore.getKey("SYP_BIOMETRIC_KEY", null) as SecretKey
+        return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+    }
+
+    @Synchronized fun completeBiometricEnrollment(cipher: Cipher) {
+        val key = sessionKey ?: error("الخزنة مقفلة")
+        val encrypted = cipher.doFinal(key.encoded)
+        check(prefs.edit()
+            .putString("bio_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("bio_blob", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .commit()) { "تعذر حفظ إعداد البصمة" }
+    }
+
+    @Synchronized fun prepareBiometricUnlock(): Cipher {
+        check(isBiometricEnabled()) { "لم يتم تفعيل البصمة" }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey("SYP_BIOMETRIC_KEY", null) as? SecretKey
+            ?: error("مفتاح البصمة غير موجود")
+        val iv = Base64.decode(prefs.getString("bio_iv", null), Base64.NO_WRAP)
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        }
+    }
+
+    @Synchronized fun completeBiometricUnlock(cipher: Cipher) {
+        val blob = Base64.decode(prefs.getString("bio_blob", null), Base64.NO_WRAP)
+        sessionKey = SecretKeySpec(cipher.doFinal(blob), "AES")
+        entries() // Verify the recovered key against the authenticated vault.
+    }
+
+    @Synchronized fun disableBiometric() {
+        prefs.edit().remove("bio_iv").remove("bio_blob").commit()
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("SYP_BIOMETRIC_KEY") }
+        } catch (_: Exception) { }
     }
 
     private fun derive(password: CharArray, salt: ByteArray): SecretKey {
