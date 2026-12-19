@@ -377,8 +377,9 @@ private fun VaultCategoryTile(icon: String, title: String, count: Int, modifier:
 @Composable
 private fun AddTypePage(onBack: () -> Unit, onChoose: (String) -> Unit) {
     val types = listOf("حساب Google" to "الحسابات", "حساب آخر" to "الحسابات",
-        "كلمة مرور" to "كلمات المرور", "رقم الهاتف" to "أخرى",
-        "ملاحظة سرية" to "ملاحظات سرية", "بطاقة بنكية" to "بطاقات بنكية", "أخرى" to "أخرى")
+        "حساب لعبة" to "حسابات الألعاب", "كلمة مرور" to "كلمات المرور",
+        "رقم الهاتف" to "أخرى", "ملاحظة سرية" to "ملاحظات سرية",
+        "بطاقة بنكية" to "بطاقات بنكية", "أخرى" to "أخرى")
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader("إضافة عنصر جديد", onBack)
         Spacer(Modifier.height(18.dp))
