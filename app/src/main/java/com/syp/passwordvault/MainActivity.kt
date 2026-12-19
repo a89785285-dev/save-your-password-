@@ -6,7 +6,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -40,6 +47,37 @@ private val White = Color(0xFFF4F6FF)
 private val Muted = Color(0xFFABB6D0)
 
 class MainActivity : ComponentActivity() {
+    fun authenticateVault(store: VaultStore, enroll: Boolean, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            != BiometricManager.BIOMETRIC_SUCCESS) {
+            onError("لا تتوفر بصمة قوية مسجلة على هذا الجهاز.")
+            return
+        }
+        try {
+            val cipher = if (enroll) store.prepareBiometricEnrollment() else store.prepareBiometricUnlock()
+            val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        try {
+                            val authenticatedCipher = result.cryptoObject?.cipher ?: error("تعذر تأكيد المصادقة")
+                            if (enroll) store.completeBiometricEnrollment(authenticatedCipher)
+                            else store.completeBiometricUnlock(authenticatedCipher)
+                            onSuccess()
+                        } catch (e: Exception) { onError(e.message ?: "تعذرت المصادقة بالبصمة.") }
+                    }
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        onError(errString.toString())
+                    }
+                })
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(if (enroll) "تفعيل فتح SYP بالبصمة" else "فتح خزنة SYP")
+                .setSubtitle("استخدم بصمة الجهاز لحماية مفتاح الخزنة")
+                .setNegativeButtonText("إلغاء")
+                .build()
+            prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+        } catch (e: Exception) { onError(e.message ?: "تعذر تشغيل المصادقة بالبصمة.") }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(3, 8, 23)
@@ -60,6 +98,28 @@ private fun SypApp(context: Context) {
     var editing by remember { mutableStateOf<VaultEntry?>(null) }
     var restorePassword by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf("") }
+    val activity = context as? MainActivity
+    val biometricEnabled = store.isBiometricEnabled()
+
+    DisposableEffect(activity, unlocked) {
+        if (activity == null || !unlocked) return@DisposableEffect onDispose { }
+        val handler = Handler(Looper.getMainLooper())
+        val lockTask = Runnable {
+            store.lock()
+            unlocked = false
+            page = "home"
+            message = "تم قفل الخزنة تلقائياً بعد مغادرة التطبيق."
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) handler.postDelayed(lockTask, 60_000)
+            if (event == Lifecycle.Event.ON_START) handler.removeCallbacks(lockTask)
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose {
+            handler.removeCallbacks(lockTask)
+            activity.lifecycle.removeObserver(observer)
+        }
+    }
 
     BackHandler(enabled = true) {
         if (unlocked && page != "home") {
@@ -91,7 +151,11 @@ private fun SypApp(context: Context) {
     )) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF07152D), Bg, Color(0xFF08051B))))) {
             if (!unlocked) {
-                LockScreen(setup, message, onSubmit = { password ->
+                LockScreen(setup, message, biometricEnabled, onBiometric = {
+                    activity?.authenticateVault(store, false, {
+                        unlocked = true; entries = store.entries(); message = ""
+                    }, { message = it })
+                }, onSubmit = { password ->
                     try {
                         if (setup) {
                             store.createMasterPassword(password)
@@ -138,6 +202,13 @@ private fun SypApp(context: Context) {
                         onChangePassword = { password ->
                             try { store.changeMasterPassword(password); message = "تم تغيير كلمة المرور وإعادة تشفير الخزنة." }
                             catch (e: Exception) { message = e.message ?: "تعذر تغيير كلمة المرور." }
+                        }, biometricEnabled = store.isBiometricEnabled(), onBiometricToggle = {
+                            if (store.isBiometricEnabled()) {
+                                store.disableBiometric()
+                                message = "تم إيقاف فتح الخزنة بالبصمة."
+                            } else activity?.authenticateVault(store, true, {
+                                message = "تم تفعيل فتح الخزنة بالبصمة."
+                            }, { message = it })
                         })
                 }
                 if (message.isNotBlank()) {
@@ -151,7 +222,7 @@ private fun SypApp(context: Context) {
 }
 
 @Composable
-private fun LockScreen(setup: Boolean, message: String, onSubmit: (CharArray) -> Unit) {
+private fun LockScreen(setup: Boolean, message: String, biometricEnabled: Boolean, onBiometric: () -> Unit, onSubmit: (CharArray) -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -164,6 +235,10 @@ private fun LockScreen(setup: Boolean, message: String, onSubmit: (CharArray) ->
         if (setup) Field("تأكيد كلمة المرور", confirm, { confirm = it }, secret = true)
         if (message.isNotBlank()) Text(message, color = Color(0xFFFF9A9A), modifier = Modifier.padding(8.dp))
         Spacer(Modifier.height(12.dp))
+        if (!setup && biometricEnabled) {
+            OutlinedButton(onClick = onBiometric, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(24.dp)) { Text("◉  فتح بالبصمة") }
+            Spacer(Modifier.height(8.dp))
+        }
         ActionButton(if (setup) "إنشاء الخزنة" else "فتح الخزنة") {
             if (setup && password != confirm) return@ActionButton
             onSubmit(password.toCharArray())
@@ -390,7 +465,7 @@ private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: (Stri
 }
 
 @Composable
-private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () -> Unit, onChangePassword: (CharArray) -> Unit = {}) {
+private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () -> Unit, onChangePassword: (CharArray) -> Unit = {}, biometricEnabled: Boolean, onBiometricToggle: () -> Unit) {
     var showPasswordDialog by remember { mutableStateOf(false) }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -402,6 +477,7 @@ private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () ->
         SettingsInfoRow("تشفير البيانات", "AES-GCM وتشفير محلي", "🔒")
         SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBackup)
         SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
+        SettingsRow("فتح بالبصمة", if (biometricEnabled) "مفعّل على هذا الجهاز" else "تفعيل باستخدام بصمة الجهاز", "◉", onBiometricToggle)
         SettingsRow("قفل الخزنة", "قفلها الآن", "🔐", onLock)
         Spacer(Modifier.height(14.dp))
         Text("معلومات التطبيق", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
