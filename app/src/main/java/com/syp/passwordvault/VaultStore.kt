@@ -1,0 +1,149 @@
+package com.syp.passwordvault
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+data class VaultEntry(
+    val id: String,
+    val title: String,
+    val username: String,
+    val password: String,
+    val url: String,
+    val notes: String,
+    val category: String
+) {
+    fun toJson() = JSONObject().apply {
+        put("id", id); put("title", title); put("username", username)
+        put("password", password); put("url", url); put("notes", notes)
+        put("category", category)
+    }
+    companion object {
+        fun fromJson(o: JSONObject) = VaultEntry(
+            o.optString("id"), o.optString("title"), o.optString("username"),
+            o.optString("password"), o.optString("url"), o.optString("notes"),
+            o.optString("category", "عام")
+        )
+    }
+}
+
+/**
+ * Local encrypted vault. The master password is never stored.
+ * PBKDF2 derives an AES-256 key; AES-GCM authenticates every encrypted payload.
+ */
+class VaultStore(context: Context) {
+    private val prefs = context.getSharedPreferences("syp_vault_meta", Context.MODE_PRIVATE)
+    private val file = File(context.filesDir, "vault.enc")
+    private var sessionKey: SecretKey? = null
+    private val random = SecureRandom()
+
+    fun isConfigured(): Boolean = prefs.contains("salt") && prefs.contains("check")
+
+    @Synchronized fun createMasterPassword(password: CharArray) {
+        require(password.size >= 10) { "يجب أن تتكون كلمة المرور الرئيسية من 10 أحرف على الأقل." }
+        val salt = ByteArray(16).also { random.nextBytes(it) }
+        val key = derive(password, salt)
+        val check = encrypt("SYP-VAULT-VERIFIED".toByteArray(Charsets.UTF_8), key)
+        check(prefs.edit()
+            .putString("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString("check", Base64.encodeToString(check, Base64.NO_WRAP))
+            .commit())
+        sessionKey = key
+        writeEntries(emptyList())
+    }
+
+    @Synchronized fun unlock(password: CharArray): Boolean {
+        val saltText = prefs.getString("salt", null) ?: return false
+        val checkText = prefs.getString("check", null) ?: return false
+        return try {
+            val key = derive(password, Base64.decode(saltText, Base64.NO_WRAP))
+            val plain = decrypt(Base64.decode(checkText, Base64.NO_WRAP), key)
+            if (String(plain, Charsets.UTF_8) != "SYP-VAULT-VERIFIED") false
+            else { sessionKey = key; true }
+        } catch (_: Exception) { false }
+    }
+
+    @Synchronized fun lock() { sessionKey = null }
+
+    @Synchronized fun entries(): List<VaultEntry> {
+        val key = sessionKey ?: error("الخزنة مقفلة")
+        if (!file.exists()) return emptyList()
+        val array = JSONArray(String(decrypt(file.readBytes(), key), Charsets.UTF_8))
+        return (0 until array.length()).map { VaultEntry.fromJson(array.getJSONObject(it)) }
+    }
+
+    @Synchronized fun saveEntries(entries: List<VaultEntry>) {
+        check(sessionKey != null) { "الخزنة مقفلة" }
+        writeEntries(entries)
+    }
+
+    private fun writeEntries(entries: List<VaultEntry>) {
+        val key = sessionKey ?: error("الخزنة مقفلة")
+        val array = JSONArray()
+        entries.forEach { array.put(it.toJson()) }
+        val encrypted = encrypt(array.toString().toByteArray(Charsets.UTF_8), key)
+        val temp = File(file.parentFile, "vault.enc.tmp")
+        temp.writeBytes(encrypted)
+        if (!temp.renameTo(file)) {
+            file.writeBytes(encrypted)
+            temp.delete()
+        }
+    }
+
+    @Synchronized fun exportBackup(): ByteArray {
+        val key = sessionKey ?: error("الخزنة مقفلة")
+        val payload = JSONObject().put("format", "SYP_BACKUP_V1")
+            .put("salt", prefs.getString("salt", ""))
+            .put("check", prefs.getString("check", ""))
+            .put("vault", Base64.encodeToString(file.takeIf { it.exists() }?.readBytes() ?: encrypt("[]".toByteArray(), key), Base64.NO_WRAP))
+        return payload.toString(2).toByteArray(Charsets.UTF_8)
+    }
+
+    @Synchronized fun importBackup(bytes: ByteArray) {
+        val root = JSONObject(String(bytes, Charsets.UTF_8))
+        require(root.optString("format") == "SYP_BACKUP_V1") { "ملف النسخة الاحتياطية غير معروف." }
+        val saltText = root.getString("salt")
+        val checkText = root.getString("check")
+        val vaultBytes = Base64.decode(root.getString("vault"), Base64.NO_WRAP)
+        val key = sessionKey ?: error("افتح الخزنة أولاً")
+        val verified = decrypt(Base64.decode(checkText, Base64.NO_WRAP), key)
+        require(String(verified, Charsets.UTF_8) == "SYP-VAULT-VERIFIED") { "هذه النسخة لا تطابق كلمة المرور الرئيسية الحالية." }
+        decrypt(vaultBytes, key) // authenticate before replacing the current file
+        val temp = File(file.parentFile, "vault.restore.tmp")
+        temp.writeBytes(vaultBytes)
+        if (!temp.renameTo(file)) { file.writeBytes(vaultBytes); temp.delete() }
+        prefs.edit().putString("salt", saltText).putString("check", checkText).apply()
+    }
+
+    private fun derive(password: CharArray, salt: ByteArray): SecretKey {
+        val spec = PBEKeySpec(password, salt, 310_000, 256)
+        return try {
+            SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded, "AES")
+        } finally { spec.clearPassword() }
+    }
+
+    private fun encrypt(plain: ByteArray, key: SecretKey): ByteArray {
+        val iv = ByteArray(12).also { random.nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return iv + cipher.doFinal(plain)
+    }
+
+    private fun decrypt(payload: ByteArray, key: SecretKey): ByteArray {
+        require(payload.size > 28) { "بيانات مشفرة غير صالحة" }
+        val iv = payload.copyOfRange(0, 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return cipher.doFinal(payload.copyOfRange(12, payload.size))
+    }
+}
