@@ -105,9 +105,11 @@ private fun SypApp(context: Context) {
     var restorePassword by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf("") }
     val activity = context as? MainActivity
+    val settingsPrefs = remember { context.getSharedPreferences("syp_settings", Context.MODE_PRIVATE) }
+    var autoLockMinutes by remember { mutableIntStateOf(settingsPrefs.getInt("auto_lock_minutes", 1)) }
     val biometricEnabled = store.isBiometricEnabled()
 
-    DisposableEffect(activity, unlocked) {
+    DisposableEffect(activity, unlocked, autoLockMinutes) {
         if (activity == null || !unlocked) return@DisposableEffect onDispose { }
         val handler = Handler(Looper.getMainLooper())
         val lockTask = Runnable {
@@ -117,7 +119,8 @@ private fun SypApp(context: Context) {
             message = "تم قفل الخزنة تلقائياً بعد مغادرة التطبيق."
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) handler.postDelayed(lockTask, 60_000)
+            if (event == Lifecycle.Event.ON_STOP && autoLockMinutes > 0)
+                handler.postDelayed(lockTask, autoLockMinutes * 60_000L)
             if (event == Lifecycle.Event.ON_START) handler.removeCallbacks(lockTask)
         }
         activity.lifecycle.addObserver(observer)
@@ -209,7 +212,14 @@ private fun SypApp(context: Context) {
                         onChangePassword = { password ->
                             try { store.changeMasterPassword(password); message = "تم تغيير كلمة المرور وإعادة تشفير الخزنة. أعد تفعيل البصمة." }
                             catch (e: Exception) { message = e.message ?: "تعذر تغيير كلمة المرور." }
-                        }, biometricEnabled = store.isBiometricEnabled(), onBiometricToggle = {
+                        }, biometricEnabled = store.isBiometricEnabled(),
+                        autoLockMinutes = autoLockMinutes,
+                        onAutoLockChange = { minutes ->
+                            autoLockMinutes = minutes
+                            settingsPrefs.edit().putInt("auto_lock_minutes", minutes).apply()
+                            message = if (minutes == 0) "تم إيقاف القفل التلقائي." else "تم ضبط القفل التلقائي بعد $minutes دقيقة."
+                        },
+                        onBiometricToggle = {
                             if (store.isBiometricEnabled()) {
                                 store.disableBiometric()
                                 message = "تم إيقاف فتح الخزنة بالبصمة."
@@ -586,7 +596,10 @@ private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: (Stri
 }
 
 @Composable
-private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () -> Unit, onChangePassword: (CharArray) -> Unit = {}, biometricEnabled: Boolean, onBiometricToggle: () -> Unit) {
+private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () -> Unit,
+                         onChangePassword: (CharArray) -> Unit = {}, biometricEnabled: Boolean,
+                         autoLockMinutes: Int, onAutoLockChange: (Int) -> Unit,
+                         onBiometricToggle: () -> Unit) {
     var showPasswordDialog by remember { mutableStateOf(false) }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -599,7 +612,32 @@ private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () ->
         SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBackup)
         SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
         SettingsRow("فتح بالبصمة", if (biometricEnabled) "مفعّل على هذا الجهاز" else "تفعيل باستخدام بصمة الجهاز", "◉", onBiometricToggle)
-        SettingsInfoRow("القفل التلقائي", "بعد دقيقة من مغادرة التطبيق", "⏱")
+        var showAutoLockOptions by remember { mutableStateOf(false) }
+        SettingsRow("القفل التلقائي",
+            if (autoLockMinutes == 0) "متوقف" else "بعد $autoLockMinutes دقيقة من مغادرة التطبيق",
+            "⏱", { showAutoLockOptions = true })
+        if (showAutoLockOptions) {
+            AlertDialog(onDismissRequest = { showAutoLockOptions = false },
+                title = { Text("مدة القفل التلقائي") },
+                text = {
+                    Column {
+                        listOf(1, 5, 10, 0).forEach { minutes ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                onAutoLockChange(minutes)
+                                showAutoLockOptions = false
+                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = autoLockMinutes == minutes, onClick = {
+                                    onAutoLockChange(minutes)
+                                    showAutoLockOptions = false
+                                })
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (minutes == 0) "إيقاف القفل التلقائي" else "$minutes دقيقة")
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showAutoLockOptions = false }) { Text("إغلاق") } })
+        }
         SettingsRow("قفل الخزنة الآن", "قفل يدوي فوري", "🔐", onLock)
         Spacer(Modifier.height(14.dp))
         Text("معلومات التطبيق", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
