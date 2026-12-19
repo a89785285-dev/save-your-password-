@@ -206,7 +206,7 @@ private fun EntryEditor(existing: VaultEntry?, onBack: () -> Unit, onSave: (Vaul
             Field("كلمة المرور", password, { password = it }, secret = true)
             Field("رابط الموقع", url, { url = it })
             Field("التصنيف", category, { category = it })
-            Field("ملاحظات", notes, { notes = it, })
+            Field("ملاحظات", notes, { notes = it })
         }
         ActionButton("حفظ مشفر") {
             if (title.isNotBlank()) onSave(VaultEntry(existing?.id ?: UUID.randomUUID().toString(),
