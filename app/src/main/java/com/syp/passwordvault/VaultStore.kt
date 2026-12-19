@@ -108,20 +108,22 @@ class VaultStore(context: Context) {
         return payload.toString(2).toByteArray(Charsets.UTF_8)
     }
 
-    @Synchronized fun importBackup(bytes: ByteArray) {
+    @Synchronized fun importBackup(bytes: ByteArray, masterPassword: CharArray) {
         val root = JSONObject(String(bytes, Charsets.UTF_8))
         require(root.optString("format") == "SYP_BACKUP_V1") { "ملف النسخة الاحتياطية غير معروف." }
         val saltText = root.getString("salt")
         val checkText = root.getString("check")
-        val vaultBytes = Base64.decode(root.getString("vault"), Base64.NO_WRAP)
-        val key = sessionKey ?: error("افتح الخزنة أولاً")
+        val salt = Base64.decode(saltText, Base64.NO_WRAP)
+        val key = derive(masterPassword, salt)
         val verified = decrypt(Base64.decode(checkText, Base64.NO_WRAP), key)
-        require(String(verified, Charsets.UTF_8) == "SYP-VAULT-VERIFIED") { "هذه النسخة لا تطابق كلمة المرور الرئيسية الحالية." }
+        require(String(verified, Charsets.UTF_8) == "SYP-VAULT-VERIFIED") { "كلمة المرور الرئيسية غير صحيحة لهذه النسخة." }
+        val vaultBytes = Base64.decode(root.getString("vault"), Base64.NO_WRAP)
         decrypt(vaultBytes, key) // authenticate before replacing the current file
         val temp = File(file.parentFile, "vault.restore.tmp")
         temp.writeBytes(vaultBytes)
         if (!temp.renameTo(file)) { file.writeBytes(vaultBytes); temp.delete() }
-        prefs.edit().putString("salt", saltText).putString("check", checkText).apply()
+        check(prefs.edit().putString("salt", saltText).putString("check", checkText).commit())
+        sessionKey = key
     }
 
     private fun derive(password: CharArray, salt: ByteArray): SecretKey {
