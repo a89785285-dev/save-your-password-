@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +57,15 @@ private fun SypApp(context: Context) {
     var selected by remember { mutableStateOf<VaultEntry?>(null) }
     var editing by remember { mutableStateOf<VaultEntry?>(null) }
     var restorePassword by remember { mutableStateOf("") }
+
+    BackHandler(enabled = true) {
+        if (unlocked && page != "home") {
+            page = "home"
+            selected = null
+            editing = null
+        }
+        // Keep the app open on the home and vault-lock screens.
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
@@ -155,40 +165,86 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onOpen: (Vaul
                      onBackup: () -> Unit, onSettings: () -> Unit, onLock: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val filtered = entries.filter { (it.title + it.username + it.url + it.category).contains(query, true) }
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column { Text("SAVE YOUR", color = White, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("PASSWORD", color = Color(0xFF22C8FF), fontWeight = FontWeight.Black, fontSize = 18.sp) }
-            Row { TextButton(onClick = onSettings) { Text("الإعدادات") }; TextButton(onClick = onLock) { Text("قفل") } }
+            Text("⚙", color = White, fontSize = 25.sp, modifier = Modifier.clickable { onSettings() })
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("⬡", color = Color(0xFF24BFFF), fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Text("SAVE YOUR PASSWORD", color = White, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Text("━━━━  SYP  ━━━━", color = Color(0xFF398FFF), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Text("♛", color = Color(0xFFFFC83D), fontSize = 23.sp, modifier = Modifier.clickable { onLock() })
         }
-        Spacer(Modifier.height(20.dp))
-        Text("خزنتك المشفرة", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("${entries.size} عناصر محفوظة على هذا الجهاز", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(16.dp))
-        Field("ابحث في الخزنة...", query, { query = it })
+        Spacer(Modifier.height(14.dp))
+        Surface(color = Color(0xFF10375A), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("✓", color = Color(0xFF48E88A), fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("خزنتك آمنة", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("كل بياناتك محفوظة محلياً", color = White, fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("أقسامك", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            VaultCategoryTile("🎮", "حسابات الألعاب", entries.size, Modifier.weight(1f))
+            VaultCategoryTile("🌐", "الحسابات", entries.size, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            VaultCategoryTile("🔑", "كلمات المرور", entries.size, Modifier.weight(1f))
+            VaultCategoryTile("🗒", "ملاحظات سرية", entries.size, Modifier.weight(1f))
+        }
         Spacer(Modifier.height(12.dp))
         ActionButton("＋  إضافة عنصر جديد", onAdd)
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBackup) { Text("النسخ الاحتياطي") }
-            Text("لا توجد مزامنة سحابية", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterVertically))
-        }
-        if (filtered.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (entries.isEmpty()) "خزنتك فارغة. أضف أول عنصر." else "لا توجد نتائج.", color = Muted)
-            }
-        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(filtered, key = { it.id }) { item ->
-                Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("◆", color = Color(0xFF21BFFF), fontSize = 23.sp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(item.title, color = White, fontWeight = FontWeight.Bold)
-                            Text(item.username.ifBlank { item.category }, color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("ابحث عن أي عنصر...", color = Muted) }, leadingIcon = { Text("⌕", color = White, fontSize = 23.sp) },
+            singleLine = true, shape = RoundedCornerShape(18.dp), colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = White, unfocusedTextColor = White, focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF283453)))
+        if (filtered.isNotEmpty()) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(filtered, key = { it.id }) { item ->
+                    Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("◆", color = Color(0xFF21BFFF), fontSize = 22.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, color = White, fontWeight = FontWeight.Bold)
+                                Text(item.username.ifBlank { item.category }, color = Muted, fontSize = 12.sp)
+                            }
+                            Text("›", color = Muted, fontSize = 24.sp)
                         }
-                        Text("›", color = Muted, fontSize = 25.sp)
                     }
                 }
             }
+        } else {
+            Spacer(Modifier.weight(1f))
+            Text(if (entries.isEmpty()) "لا توجد عناصر محفوظة بعد" else "لا توجد نتائج", color = Muted,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
+        }
+        Row(Modifier.fillMaxWidth().background(Color(0xFF081329), RoundedCornerShape(18.dp)).padding(vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Text("⌂\nالرئيسية", color = Color(0xFF35BFFF), fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("⌕\nبحث", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("☁\nالنسخ الاحتياطي", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.clickable { onBackup() })
+            Text("⚙\nالمزيد", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.clickable { onSettings() })
+        }
+    }
+}
+
+@Composable
+private fun VaultCategoryTile(icon: String, title: String, count: Int, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, color = Panel, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(vertical = 15.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(icon, fontSize = 29.sp)
+            Text(title, color = White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("($count)", color = Muted, fontSize = 11.sp)
         }
     }
 }
