@@ -57,6 +57,7 @@ private fun SypApp(context: Context) {
     var selected by remember { mutableStateOf<VaultEntry?>(null) }
     var editing by remember { mutableStateOf<VaultEntry?>(null) }
     var restorePassword by remember { mutableStateOf("") }
+    var categoryFilter by remember { mutableStateOf("") }
 
     BackHandler(enabled = true) {
         if (unlocked && page != "home") {
@@ -106,16 +107,16 @@ private fun SypApp(context: Context) {
             } else {
                 when (page) {
                     "home" -> HomePage(entries, onAdd = { page = "types" },
-                        onSearch = { page = "search" }, onCategory = { category ->
+                        onSearch = { categoryFilter = ""; page = "search" }, onCategory = { category ->
+                            categoryFilter = category
                             page = "search"
-                            message = "CATEGORY:$category"
                         }, onBackup = { page = "backup" }, onSettings = { page = "settings" },
                         onLock = { store.lock(); unlocked = false })
                     "types" -> AddTypePage(onBack = { page = "home" }, onChoose = { category ->
                         editing = VaultEntry(UUID.randomUUID().toString(), "", "", "", "", "", category)
                         page = "edit"
                     })
-                    "search" -> SearchPage(entries, onBack = { page = "home" }, onOpen = { selected = it; page = "detail" })
+                    "search" -> SearchPage(entries, categoryFilter, onBack = { categoryFilter = ""; page = "home" }, onOpen = { selected = it; page = "detail" })
                     "edit" -> EntryEditor(editing, onBack = { page = "home" }, onSave = { entry ->
                         entries = if (entries.any { it.id == entry.id }) entries.map { if (it.id == entry.id) entry else it } else entries + entry
                         store.saveEntries(entries)
@@ -131,7 +132,7 @@ private fun SypApp(context: Context) {
                     "backup" -> BackupPage(onBack = { page = "home" },
                         onExport = { exportLauncher.launch("SYP-backup.json") },
                         onImport = { password -> restorePassword = password; importLauncher.launch(arrayOf("application/json", "text/*")) })
-                    "settings" -> SettingsPage(onBack = { page = "home" }, onLock = { store.lock(); unlocked = false },
+                    "settings" -> SettingsPage(onBack = { page = "home" }, onBackup = { page = "backup" }, onLock = { store.lock(); unlocked = false },
                         onChangePassword = { password ->
                             try { store.changeMasterPassword(password); message = "تم تغيير كلمة المرور وإعادة تشفير الخزنة." }
                             catch (e: Exception) { message = e.message ?: "تعذر تغيير كلمة المرور." }
@@ -260,9 +261,12 @@ private fun AddTypePage(onBack: () -> Unit, onChoose: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchPage(entries: List<VaultEntry>, onBack: () -> Unit, onOpen: (VaultEntry) -> Unit) {
+private fun SearchPage(entries: List<VaultEntry>, categoryFilter: String, onBack: () -> Unit, onOpen: (VaultEntry) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val filtered = entries.filter { (it.title + it.username + it.url + it.category + it.notes).contains(query, true) }
+    val filtered = entries.filter {
+        (categoryFilter.isBlank() || it.category == categoryFilter) &&
+            (it.title + it.username + it.url + it.category + it.notes).contains(query, true)
+    }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader("البحث", onBack)
         OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -370,7 +374,7 @@ private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: (Stri
 }
 
 @Composable
-private fun SettingsPage(onBack: () -> Unit, onLock: () -> Unit, onChangePassword: (CharArray) -> Unit = {}) {
+private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () -> Unit, onChangePassword: (CharArray) -> Unit = {}) {
     var showPasswordDialog by remember { mutableStateOf(false) }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -380,7 +384,7 @@ private fun SettingsPage(onBack: () -> Unit, onLock: () -> Unit, onChangePasswor
         Spacer(Modifier.height(16.dp))
         Text("الحماية", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         SettingsRow("تشفير البيانات", "AES-GCM وتشفير محلي", "🔒", {})
-        SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBack)
+        SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBackup)
         SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
         SettingsRow("قفل الخزنة", "قفلها الآن", "🔐", onLock)
         Spacer(Modifier.height(14.dp))
