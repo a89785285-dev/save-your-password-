@@ -207,7 +207,7 @@ private fun SypApp(context: Context) {
                         onImport = { password -> restorePassword = password; importLauncher.launch(arrayOf("application/json", "text/*")) })
                     "settings" -> SettingsPage(onBack = { page = "home" }, onBackup = { page = "backup" }, onLock = { store.lock(); unlocked = false },
                         onChangePassword = { password ->
-                            try { store.changeMasterPassword(password); message = "تم تغيير كلمة المرور وإعادة تشفير الخزنة." }
+                            try { store.changeMasterPassword(password); message = "تم تغيير كلمة المرور وإعادة تشفير الخزنة. أعد تفعيل البصمة." }
                             catch (e: Exception) { message = e.message ?: "تعذر تغيير كلمة المرور." }
                         }, biometricEnabled = store.isBiometricEnabled(), onBiometricToggle = {
                             if (store.isBiometricEnabled()) {
@@ -237,8 +237,8 @@ private fun LogoMark(size: androidx.compose.ui.unit.Dp) {
             moveTo(w * .5f, h * .04f)
             lineTo(w * .91f, h * .22f)
             lineTo(w * .86f, h * .61f)
-            quadraticBezierTo(w * .81f, h * .82f, w * .5f, h * .96f)
-            quadraticBezierTo(w * .19f, h * .82f, w * .14f, h * .61f)
+            quadraticTo(w * .81f, h * .82f, w * .5f, h * .96f)
+            quadraticTo(w * .19f, h * .82f, w * .14f, h * .61f)
             lineTo(w * .09f, h * .22f)
             close()
         }
@@ -535,7 +535,7 @@ private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () ->
         SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBackup)
         SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
         SettingsRow("فتح بالبصمة", if (biometricEnabled) "مفعّل على هذا الجهاز" else "تفعيل باستخدام بصمة الجهاز", "◉", onBiometricToggle)
-        SettingsRow("قفل الخزنة", "قفلها الآن", "🔐", onLock)
+        SettingsRow("القفل التلقائي", "قفل الخزنة بعد دقيقة من مغادرة التطبيق", "🔐", onLock)
         Spacer(Modifier.height(14.dp))
         Text("معلومات التطبيق", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         SettingsInfoRow("المظهر الحالي", "داكن", "🌙")
