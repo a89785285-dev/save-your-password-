@@ -54,6 +54,7 @@ private fun SypApp(context: Context) {
     var entries by remember { mutableStateOf(emptyList<VaultEntry>()) }
     var selected by remember { mutableStateOf<VaultEntry?>(null) }
     var editing by remember { mutableStateOf<VaultEntry?>(null) }
+    var restorePassword by remember { mutableStateOf("") }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
@@ -63,7 +64,8 @@ private fun SypApp(context: Context) {
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
-            context.contentResolver.openInputStream(uri)?.use { store.importBackup(it.readBytes()) }
+            context.contentResolver.openInputStream(uri)?.use { store.importBackup(it.readBytes(), restorePassword.toCharArray()) }
+            restorePassword = ""
             entries = store.entries()
             message = "تمت استعادة النسخة الاحتياطية."
         } catch (e: Exception) { message = "تعذرت الاستعادة: ${e.message}" }
@@ -110,7 +112,7 @@ private fun SypApp(context: Context) {
                         }, context = context) }
                     "backup" -> BackupPage(onBack = { page = "home" },
                         onExport = { exportLauncher.launch("SYP-backup.json") },
-                        onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
+                        onImport = { password -> restorePassword = password; importLauncher.launch(arrayOf("application/json", "text/*")) })
                     "settings" -> SettingsPage(onBack = { page = "home" }, onLock = { store.lock(); unlocked = false })
                 }
                 if (message.isNotBlank()) {
@@ -251,7 +253,9 @@ private fun DetailValue(label: String, value: String, context: Context) {
 }
 
 @Composable
-private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: (String) -> Unit) {
+    var restorePassword by remember { mutableStateOf("") }
+    var showRestore by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader("النسخ الاحتياطي", onBack)
         Spacer(Modifier.height(22.dp))
@@ -259,7 +263,14 @@ private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: () ->
         Text("يتم تصدير ملف مشفر يمكنك نقله إلى جهاز آخر. احتفظ به في مكان آمن.", color = Muted, modifier = Modifier.padding(vertical = 12.dp))
         ActionButton("إنشاء نسخة احتياطية", onExport)
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("استعادة نسخة احتياطية") }
+        OutlinedButton(onClick = { showRestore = true }, modifier = Modifier.fillMaxWidth()) { Text("استعادة نسخة احتياطية") }
+        if (showRestore) {
+            AlertDialog(onDismissRequest = { showRestore = false; restorePassword = "" },
+                title = { Text("كلمة مرور النسخة") },
+                text = { Field("كلمة المرور الرئيسية للنسخة", restorePassword, { restorePassword = it }, secret = true) },
+                confirmButton = { TextButton(onClick = { if (restorePassword.isNotEmpty()) { onImport(restorePassword); showRestore = false; restorePassword = "" } }) { Text("اختيار الملف") } },
+                dismissButton = { TextButton(onClick = { showRestore = false; restorePassword = "" }) { Text("إلغاء") } })
+        }
         Spacer(Modifier.height(20.dp))
         Text("لا ترفع ملف النسخة الاحتياطية إلى مكان عام، ولا تشارك كلمة المرور الرئيسية مع أي شخص.", color = Muted, fontSize = 12.sp)
     }
