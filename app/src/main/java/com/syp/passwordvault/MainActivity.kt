@@ -405,8 +405,8 @@ private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () ->
         SettingsRow("قفل الخزنة", "قفلها الآن", "🔐", onLock)
         Spacer(Modifier.height(14.dp))
         Text("معلومات التطبيق", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        SettingsRow("المظهر", "داكن", "🌙", {})
-        SettingsRow("اللغة", "العربية", "🌐", {})
+        SettingsInfoRow("المظهر الحالي", "داكن", "🌙")
+        SettingsInfoRow("لغة الواجهة", "العربية", "🌐")
         Text("المصادقة بالبصمة/الوجه والقفل التلقائي غير مفعّلين في هذا الإصدار؛ لن نعرضهما كأنهما يعملان قبل إكمال الحماية واختبارها.",
             color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
         if (result.isNotBlank()) Text(result, color = Color(0xFFFFA3A3), modifier = Modifier.padding(top = 8.dp))
@@ -439,6 +439,21 @@ private fun SettingsRow(title: String, subtitle: String, icon: String, onClick: 
                 Text(subtitle, color = Muted, fontSize = 11.sp)
             }
             Text("‹", color = Muted, fontSize = 23.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(title: String, subtitle: String, icon: String) {
+    Surface(color = Panel, shape = RoundedCornerShape(15.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 23.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = White, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = Muted, fontSize = 11.sp)
+            }
         }
     }
 }
