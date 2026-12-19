@@ -160,6 +160,7 @@ class VaultStore(context: Context) {
             error("تعذر حفظ إعدادات كلمة المرور الجديدة.")
         }
         sessionKey = newKey
+        disableBiometric()
     }
 
     fun isBiometricEnabled(): Boolean = prefs.contains("bio_iv") && prefs.contains("bio_blob")
@@ -210,7 +211,7 @@ class VaultStore(context: Context) {
     @Synchronized fun completeBiometricUnlock(cipher: Cipher) {
         val blob = Base64.decode(prefs.getString("bio_blob", null), Base64.NO_WRAP)
         sessionKey = SecretKeySpec(cipher.doFinal(blob), "AES")
-        entries() // Verify the recovered key against the authenticated vault.
+        try { entries() } catch (e: Exception) { sessionKey = null; throw e } // Verify the recovered key against the vault.
     }
 
     @Synchronized fun disableBiometric() {
