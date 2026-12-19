@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -31,6 +32,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -150,6 +156,7 @@ private fun SypApp(context: Context) {
         onBackground = White, onSurface = White
     )) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF07152D), Bg, Color(0xFF08051B))))) {
+            BackgroundWaves()
             if (!unlocked) {
                 LockScreen(setup, message, biometricEnabled, onBiometric = {
                     activity?.authenticateVault(store, false, {
@@ -222,14 +229,64 @@ private fun SypApp(context: Context) {
 }
 
 @Composable
+private fun LogoMark(size: androidx.compose.ui.unit.Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val shield = Path().apply {
+            moveTo(w * .5f, h * .04f)
+            lineTo(w * .91f, h * .22f)
+            lineTo(w * .86f, h * .61f)
+            quadraticBezierTo(w * .81f, h * .82f, w * .5f, h * .96f)
+            quadraticBezierTo(w * .19f, h * .82f, w * .14f, h * .61f)
+            lineTo(w * .09f, h * .22f)
+            close()
+        }
+        drawPath(shield, Brush.linearGradient(listOf(Color(0xFF16D7FF), Color(0xFF176BFF), Color(0xFF9B42FF))))
+        drawPath(shield, Color(0xFF83DFFF), style = Stroke(width = w * .035f))
+        drawArc(Color(0xFFEAF7FF), 180f, 180f, false,
+            topLeft = Offset(w * .34f, h * .34f), size = Size(w * .32f, h * .31f),
+            style = Stroke(width = w * .055f))
+        drawRoundRect(Color(0xFFEAF7FF), topLeft = Offset(w * .30f, h * .49f),
+            size = Size(w * .40f, h * .28f), cornerRadius = CornerRadius(w * .055f))
+        drawCircle(Color(0xFF31558C), radius = w * .035f, center = Offset(w * .5f, h * .59f))
+        drawRoundRect(Color(0xFF31558C), topLeft = Offset(w * .482f, h * .60f),
+            size = Size(w * .036f, h * .085f), cornerRadius = CornerRadius(w * .018f))
+    }
+}
+
+@Composable
+private fun BackgroundWaves() {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val upper = Path().apply {
+            moveTo(0f, 0f); lineTo(w * .38f, 0f)
+            cubicTo(w * .28f, h * .12f, w * .18f, h * .15f, 0f, h * .22f); close()
+        }
+        drawPath(upper, Brush.linearGradient(listOf(Color(0xFF123B78).copy(alpha = .42f), Color.Transparent)))
+        val lower = Path().apply {
+            moveTo(0f, h * .78f)
+            cubicTo(w * .26f, h * .69f, w * .44f, h * .88f, w * .73f, h * .78f)
+            cubicTo(w * .86f, h * .74f, w * .93f, h * .80f, w, h * .88f)
+            lineTo(w, h); lineTo(0f, h); close()
+        }
+        drawPath(lower, Brush.linearGradient(listOf(Color(0xFF6824C8).copy(alpha = .20f), Color(0xFF087DDC).copy(alpha = .18f))))
+    }
+}
+
+@Composable
 private fun LockScreen(setup: Boolean, message: String, biometricEnabled: Boolean, onBiometric: () -> Unit, onSubmit: (CharArray) -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
-        Text("⬡", color = Color(0xFF16CFFF), fontSize = 68.sp, fontWeight = FontWeight.Black)
+        LogoMark(112.dp)
+        Spacer(Modifier.height(12.dp))
         Text("SAVE YOUR PASSWORD", color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Text(if (setup) "أنشئ كلمة المرور الرئيسية" else "أدخل كلمة المرور الرئيسية", color = Muted)
+        Text("━━━━  SYP  ━━━━", color = Color(0xFF3C8DFF), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (setup) "أنشئ كلمة المرور الرئيسية" else "افتح خزنتك بأمان", color = Muted)
+        Text("Your Digital Safe. Your Secrets. Your Control.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(28.dp))
         Field("كلمة المرور الرئيسية", password, { password = it }, secret = true)
         if (setup) Field("تأكيد كلمة المرور", confirm, { confirm = it }, secret = true)
@@ -259,7 +316,7 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onSearch: () 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("⚙", color = White, fontSize = 25.sp, modifier = Modifier.clickable { onSettings() })
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("⬡", color = Color(0xFF24BFFF), fontSize = 38.sp, fontWeight = FontWeight.Black)
+                LogoMark(52.dp)
                 Text("SAVE YOUR PASSWORD", color = White, fontWeight = FontWeight.Black, fontSize = 17.sp)
                 Text("━━━━  SYP  ━━━━", color = Color(0xFF398FFF), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             }
