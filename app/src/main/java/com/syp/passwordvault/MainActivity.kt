@@ -536,12 +536,13 @@ private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () ->
         SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBackup)
         SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
         SettingsRow("فتح بالبصمة", if (biometricEnabled) "مفعّل على هذا الجهاز" else "تفعيل باستخدام بصمة الجهاز", "◉", onBiometricToggle)
-        SettingsRow("القفل التلقائي", "قفل الخزنة بعد دقيقة من مغادرة التطبيق", "🔐", onLock)
+        SettingsInfoRow("القفل التلقائي", "بعد دقيقة من مغادرة التطبيق", "⏱")
+        SettingsRow("قفل الخزنة الآن", "قفل يدوي فوري", "🔐", onLock)
         Spacer(Modifier.height(14.dp))
         Text("معلومات التطبيق", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         SettingsInfoRow("المظهر الحالي", "داكن", "🌙")
         SettingsInfoRow("لغة الواجهة", "العربية", "🌐")
-        Text("المصادقة بالبصمة/الوجه والقفل التلقائي غير مفعّلين في هذا الإصدار؛ لن نعرضهما كأنهما يعملان قبل إكمال الحماية واختبارها.",
+        Text("يمكنك فتح الخزنة بكلمة المرور الرئيسية دائماً، أو بالبصمة عند تفعيلها على جهازك.",
             color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
         if (result.isNotBlank()) Text(result, color = Color(0xFFFFA3A3), modifier = Modifier.padding(top = 8.dp))
     }
