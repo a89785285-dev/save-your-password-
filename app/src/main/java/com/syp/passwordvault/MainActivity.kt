@@ -105,10 +105,17 @@ private fun SypApp(context: Context) {
                 })
             } else {
                 when (page) {
-                    "home" -> HomePage(entries, onAdd = { editing = null; page = "edit" },
-                        onOpen = { selected = it; page = "detail" },
-                        onBackup = { page = "backup" }, onSettings = { page = "settings" },
+                    "home" -> HomePage(entries, onAdd = { page = "types" },
+                        onSearch = { page = "search" }, onCategory = { category ->
+                            page = "search"
+                            message = "CATEGORY:$category"
+                        }, onBackup = { page = "backup" }, onSettings = { page = "settings" },
                         onLock = { store.lock(); unlocked = false })
+                    "types" -> AddTypePage(onBack = { page = "home" }, onChoose = { category ->
+                        editing = VaultEntry(UUID.randomUUID().toString(), "", "", "", "", "", category)
+                        page = "edit"
+                    })
+                    "search" -> SearchPage(entries, onBack = { page = "home" }, onOpen = { selected = it; page = "detail" })
                     "edit" -> EntryEditor(editing, onBack = { page = "home" }, onSave = { entry ->
                         entries = if (entries.any { it.id == entry.id }) entries.map { if (it.id == entry.id) entry else it } else entries + entry
                         store.saveEntries(entries)
@@ -124,7 +131,11 @@ private fun SypApp(context: Context) {
                     "backup" -> BackupPage(onBack = { page = "home" },
                         onExport = { exportLauncher.launch("SYP-backup.json") },
                         onImport = { password -> restorePassword = password; importLauncher.launch(arrayOf("application/json", "text/*")) })
-                    "settings" -> SettingsPage(onBack = { page = "home" }, onLock = { store.lock(); unlocked = false })
+                    "settings" -> SettingsPage(onBack = { page = "home" }, onLock = { store.lock(); unlocked = false },
+                        onChangePassword = { password ->
+                            try { store.changeMasterPassword(password); message = "تم تغيير كلمة المرور وإعادة تشفير الخزنة." }
+                            catch (e: Exception) { message = e.message ?: "تعذر تغيير كلمة المرور." }
+                        })
                 }
                 if (message.isNotBlank()) {
                     SnackbarHost(remember { SnackbarHostState() }, Modifier.align(Alignment.BottomCenter))
@@ -161,15 +172,16 @@ private fun LockScreen(setup: Boolean, message: String, onSubmit: (CharArray) ->
 }
 
 @Composable
-private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onOpen: (VaultEntry) -> Unit,
-                     onBackup: () -> Unit, onSettings: () -> Unit, onLock: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val filtered = entries.filter { (it.title + it.username + it.url + it.category).contains(query, true) }
+private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onSearch: () -> Unit,
+                     onCategory: (String) -> Unit, onBackup: () -> Unit,
+                     onSettings: () -> Unit, onLock: () -> Unit) {
+    val categories = listOf("🎮" to "حسابات الألعاب", "🌐" to "الحسابات",
+        "🔑" to "كلمات المرور", "🗒" to "ملاحظات سرية")
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("⚙", color = White, fontSize = 25.sp, modifier = Modifier.clickable { onSettings() })
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("⬡", color = Color(0xFF24BFFF), fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Text("⬡", color = Color(0xFF24BFFF), fontSize = 38.sp, fontWeight = FontWeight.Black)
                 Text("SAVE YOUR PASSWORD", color = White, fontWeight = FontWeight.Black, fontSize = 17.sp)
                 Text("━━━━  SYP  ━━━━", color = Color(0xFF398FFF), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -182,7 +194,7 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onOpen: (Vaul
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("خزنتك آمنة", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("كل بياناتك محفوظة محلياً", color = White, fontSize = 12.sp)
+                    Text("بياناتك مشفرة ومحفوظة على هذا الجهاز", color = White, fontSize = 12.sp)
                 }
             }
         }
@@ -190,46 +202,24 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onOpen: (Vaul
         Text("أقسامك", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VaultCategoryTile("🎮", "حسابات الألعاب", entries.size, Modifier.weight(1f))
-            VaultCategoryTile("🌐", "الحسابات", entries.size, Modifier.weight(1f))
+            categories.take(2).forEach { (icon, name) ->
+                VaultCategoryTile(icon, name, entries.count { it.category == name }, Modifier.weight(1f)) { onCategory(name) }
+            }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VaultCategoryTile("🔑", "كلمات المرور", entries.size, Modifier.weight(1f))
-            VaultCategoryTile("🗒", "ملاحظات سرية", entries.size, Modifier.weight(1f))
+            categories.drop(2).forEach { (icon, name) ->
+                VaultCategoryTile(icon, name, entries.count { it.category == name }, Modifier.weight(1f)) { onCategory(name) }
+            }
         }
         Spacer(Modifier.height(12.dp))
         ActionButton("＋  إضافة عنصر جديد", onAdd)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("ابحث عن أي عنصر...", color = Muted) }, leadingIcon = { Text("⌕", color = White, fontSize = 23.sp) },
-            singleLine = true, shape = RoundedCornerShape(18.dp), colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = White, unfocusedTextColor = White, focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF283453)))
-        if (filtered.isNotEmpty()) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                items(filtered, key = { it.id }) { item ->
-                    Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("◆", color = Color(0xFF21BFFF), fontSize = 22.sp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.title, color = White, fontWeight = FontWeight.Bold)
-                                Text(item.username.ifBlank { item.category }, color = Muted, fontSize = 12.sp)
-                            }
-                            Text("›", color = Muted, fontSize = 24.sp)
-                        }
-                    }
-                }
-            }
-        } else {
-            Spacer(Modifier.weight(1f))
-            Text(if (entries.isEmpty()) "لا توجد عناصر محفوظة بعد" else "لا توجد نتائج", color = Muted,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
-        }
+        Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth().background(Color(0xFF081329), RoundedCornerShape(18.dp)).padding(vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             Text("⌂\nالرئيسية", color = Color(0xFF35BFFF), fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text("⌕\nبحث", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("⌕\nبحث", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.clickable { onSearch() })
             Text("☁\nالنسخ الاحتياطي", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.clickable { onBackup() })
             Text("⚙\nالمزيد", color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -239,13 +229,59 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onOpen: (Vaul
 }
 
 @Composable
-private fun VaultCategoryTile(icon: String, title: String, count: Int, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, color = Panel, shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(vertical = 15.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun VaultCategoryTile(icon: String, title: String, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(modifier = modifier.clickable { onClick() }, color = Panel, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(vertical = 17.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(icon, fontSize = 29.sp)
             Text(title, color = White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text("($count)", color = Muted, fontSize = 11.sp)
         }
+    }
+}
+
+@Composable
+private fun AddTypePage(onBack: () -> Unit, onChoose: (String) -> Unit) {
+    val types = listOf("حساب Google" to "الحسابات", "حساب آخر" to "الحسابات",
+        "كلمة مرور" to "كلمات المرور", "رقم الهاتف" to "أخرى",
+        "ملاحظة سرية" to "ملاحظات سرية", "بطاقة بنكية" to "بطاقات بنكية", "أخرى" to "أخرى")
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeader("إضافة عنصر جديد", onBack)
+        Spacer(Modifier.height(18.dp))
+        types.forEach { (label, category) ->
+            Surface(color = Panel, shape = RoundedCornerShape(17.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onChoose(category) }) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("‹", color = Muted, fontSize = 25.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchPage(entries: List<VaultEntry>, onBack: () -> Unit, onOpen: (VaultEntry) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val filtered = entries.filter { (it.title + it.username + it.url + it.category + it.notes).contains(query, true) }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeader("البحث", onBack)
+        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            placeholder = { Text("ابحث عن أي عنصر...") }, leadingIcon = { Text("⌕", fontSize = 22.sp) },
+            singleLine = true, shape = RoundedCornerShape(18.dp))
+        LazyColumn(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(filtered, key = { it.id }) { item ->
+                Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = White, fontWeight = FontWeight.Bold)
+                            Text(item.username.ifBlank { item.category }, color = Muted, fontSize = 12.sp)
+                        }
+                        Text("›", color = Muted, fontSize = 24.sp)
+                    }
+                }
+            }
+        }
+        if (filtered.isEmpty()) Text("لا توجد نتائج مطابقة", color = Muted)
     }
 }
 
@@ -334,15 +370,56 @@ private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: (Stri
 }
 
 @Composable
-private fun SettingsPage(onBack: () -> Unit, onLock: () -> Unit) {
+private fun SettingsPage(onBack: () -> Unit, onLock: () -> Unit, onChangePassword: (CharArray) -> Unit = {}) {
+    var showPasswordDialog by remember { mutableStateOf(false) }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader("الإعدادات", onBack)
         Spacer(Modifier.height(16.dp))
         Text("الحماية", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        Text("الخزنة تستخدم تشفير AES-GCM مع اشتقاق مفتاح من كلمة المرور الرئيسية. كلمة المرور الرئيسية لا تُحفظ كنص.", color = Muted, modifier = Modifier.padding(vertical = 12.dp))
-        Text("قفل الخزنة عند الانتهاء من استخدامها. المصادقة بالبصمة وإعدادات القفل التلقائي ستضاف بعد اختبارها على أجهزة Android المختلفة.", color = Muted)
-        Spacer(Modifier.weight(1f))
-        ActionButton("قفل الخزنة الآن", onLock)
+        SettingsRow("تشفير البيانات", "AES-GCM وتشفير محلي", "🔒", {})
+        SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBack)
+        SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
+        SettingsRow("قفل الخزنة", "قفلها الآن", "🔐", onLock)
+        Spacer(Modifier.height(14.dp))
+        Text("معلومات التطبيق", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        SettingsRow("المظهر", "داكن", "🌙", {})
+        SettingsRow("اللغة", "العربية", "🌐", {})
+        Text("المصادقة بالبصمة/الوجه والقفل التلقائي غير مفعّلين في هذا الإصدار؛ لن نعرضهما كأنهما يعملان قبل إكمال الحماية واختبارها.",
+            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        if (result.isNotBlank()) Text(result, color = Color(0xFFFFA3A3), modifier = Modifier.padding(top = 8.dp))
+    }
+    if (showPasswordDialog) {
+        AlertDialog(onDismissRequest = { showPasswordDialog = false; newPassword = ""; confirmPassword = "" },
+            title = { Text("تغيير كلمة المرور الرئيسية") },
+            text = { Column {
+                Field("كلمة المرور الجديدة (10 أحرف على الأقل)", newPassword, { newPassword = it }, secret = true)
+                Field("تأكيد كلمة المرور الجديدة", confirmPassword, { confirmPassword = it }, secret = true)
+            } },
+            confirmButton = { TextButton(onClick = {
+                if (newPassword.length < 10) result = "كلمة المرور يجب أن تكون 10 أحرف على الأقل."
+                else if (newPassword != confirmPassword) result = "كلمتا المرور غير متطابقتين."
+                else { onChangePassword(newPassword.toCharArray()); showPasswordDialog = false; newPassword = ""; confirmPassword = "" }
+            }) { Text("تغيير") } },
+            dismissButton = { TextButton(onClick = { showPasswordDialog = false; newPassword = ""; confirmPassword = "" }) { Text("إلغاء") } })
+    }
+}
+
+@Composable
+private fun SettingsRow(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
+    Surface(color = Panel, shape = RoundedCornerShape(15.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onClick() }) {
+        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 23.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = White, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = Muted, fontSize = 11.sp)
+            }
+            Text("‹", color = Muted, fontSize = 23.sp)
+        }
     }
 }
 
