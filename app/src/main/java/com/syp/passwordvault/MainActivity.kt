@@ -289,6 +289,7 @@ private fun BackgroundWaves() {
 private fun LockScreen(setup: Boolean, message: String, biometricEnabled: Boolean, onBiometric: () -> Unit, onSubmit: (CharArray) -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
+    var validationMessage by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         LogoMark(112.dp)
@@ -301,15 +302,23 @@ private fun LockScreen(setup: Boolean, message: String, biometricEnabled: Boolea
         Field("كلمة المرور الرئيسية", password, { password = it }, secret = true)
         if (setup) Field("تأكيد كلمة المرور", confirm, { confirm = it }, secret = true)
         if (message.isNotBlank()) Text(message, color = Color(0xFFFF9A9A), modifier = Modifier.padding(8.dp))
+        if (validationMessage.isNotBlank()) Text(validationMessage, color = Color(0xFFFF9A9A), modifier = Modifier.padding(8.dp))
         Spacer(Modifier.height(12.dp))
         if (!setup && biometricEnabled) {
             OutlinedButton(onClick = onBiometric, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(24.dp)) { Text("◉  فتح بالبصمة") }
             Spacer(Modifier.height(8.dp))
         }
         ActionButton(if (setup) "إنشاء الخزنة" else "فتح الخزنة") {
-            if (setup && password != confirm) return@ActionButton
+            if (setup && password.length < 10) {
+                validationMessage = "كلمة المرور يجب أن تتكون من 10 أحرف على الأقل."
+                return@ActionButton
+            }
+            if (setup && password != confirm) {
+                validationMessage = "كلمتا المرور غير متطابقتين. تأكد من كتابة الكلمة نفسها في الحقلين."
+                return@ActionButton
+            }
+            validationMessage = ""
             onSubmit(password.toCharArray())
-            password = ""; confirm = ""
         }
         if (setup) Text("استخدم 10 أحرف على الأقل. لا يمكن استعادة الخزنة إذا نسيت كلمة المرور وفقدت النسخة الاحتياطية.",
             color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
