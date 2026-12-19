@@ -126,6 +126,38 @@ class VaultStore(context: Context) {
         sessionKey = key
     }
 
+    /** Re-encrypts the complete vault under a new master password. */
+    @Synchronized fun changeMasterPassword(newPassword: CharArray) {
+        require(newPassword.size >= 10) { "يجب أن تتكون كلمة المرور الرئيسية من 10 أحرف على الأقل." }
+        val oldKey = sessionKey ?: error("افتح الخزنة أولاً")
+        val currentEntries = entries()
+        val newSalt = ByteArray(16).also { random.nextBytes(it) }
+        val newKey = derive(newPassword, newSalt)
+        val newCheck = encrypt("SYP-VAULT-VERIFIED".toByteArray(Charsets.UTF_8), newKey)
+        val array = JSONArray()
+        currentEntries.forEach { array.put(it.toJson()) }
+        val encryptedVault = encrypt(array.toString().toByteArray(Charsets.UTF_8), newKey)
+        val temp = File(file.parentFile, "vault.password.tmp")
+        temp.writeBytes(encryptedVault)
+        if (!temp.renameTo(file)) {
+            temp.delete()
+            error("تعذر تحديث ملف الخزنة بأمان.")
+        }
+        val committed = prefs.edit()
+            .putString("salt", Base64.encodeToString(newSalt, Base64.NO_WRAP))
+            .putString("check", Base64.encodeToString(newCheck, Base64.NO_WRAP))
+            .commit()
+        if (!committed) {
+            // Restore the previous vault ciphertext if metadata could not be committed.
+            val oldArray = JSONArray()
+            currentEntries.forEach { oldArray.put(it.toJson()) }
+            val restore = encrypt(oldArray.toString().toByteArray(Charsets.UTF_8), oldKey)
+            file.writeBytes(restore)
+            error("تعذر حفظ إعدادات كلمة المرور الجديدة.")
+        }
+        sessionKey = newKey
+    }
+
     private fun derive(password: CharArray, salt: ByteArray): SecretKey {
         val spec = PBEKeySpec(password, salt, 310_000, 256)
         return try {
