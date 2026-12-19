@@ -8,7 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -52,7 +52,7 @@ private val Purple = Color(0xFF8747F5)
 private val White = Color(0xFFF4F6FF)
 private val Muted = Color(0xFFABB6D0)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     fun authenticateVault(store: VaultStore, enroll: Boolean, onSuccess: () -> Unit, onError: (String) -> Unit) {
         if (BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             != BiometricManager.BIOMETRIC_SUCCESS) {
