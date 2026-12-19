@@ -399,7 +399,7 @@ private fun SettingsPage(onBack: () -> Unit, onBackup: () -> Unit, onLock: () ->
         PageHeader("الإعدادات", onBack)
         Spacer(Modifier.height(16.dp))
         Text("الحماية", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        SettingsRow("تشفير البيانات", "AES-GCM وتشفير محلي", "🔒", {})
+        SettingsInfoRow("تشفير البيانات", "AES-GCM وتشفير محلي", "🔒")
         SettingsRow("النسخ الاحتياطي المشفر", "إنشاء نسخة أو استعادتها", "☁", onBackup)
         SettingsRow("تغيير كلمة المرور الرئيسية", "إعادة تشفير الخزنة بكلمة جديدة", "🛡", { showPasswordDialog = true })
         SettingsRow("قفل الخزنة", "قفلها الآن", "🔐", onLock)
