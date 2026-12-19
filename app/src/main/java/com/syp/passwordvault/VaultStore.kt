@@ -24,18 +24,32 @@ data class VaultEntry(
     val password: String,
     val url: String,
     val notes: String,
-    val category: String
+    val category: String,
+    val cardHolder: String = "",
+    val cardNumber: String = "",
+    val cardExpiry: String = "",
+    val cardSecurityCode: String = "",
+    val deviceLockType: String = "",
+    val deviceLockValue: String = "",
+    val phoneNumber: String = ""
 ) {
     fun toJson() = JSONObject().apply {
         put("id", id); put("title", title); put("username", username)
         put("password", password); put("url", url); put("notes", notes)
         put("category", category)
+        put("cardHolder", cardHolder); put("cardNumber", cardNumber)
+        put("cardExpiry", cardExpiry); put("cardSecurityCode", cardSecurityCode)
+        put("deviceLockType", deviceLockType); put("deviceLockValue", deviceLockValue)
+        put("phoneNumber", phoneNumber)
     }
     companion object {
         fun fromJson(o: JSONObject) = VaultEntry(
             o.optString("id"), o.optString("title"), o.optString("username"),
             o.optString("password"), o.optString("url"), o.optString("notes"),
-            o.optString("category", "عام")
+            o.optString("category", "عام"),
+            o.optString("cardHolder"), o.optString("cardNumber"), o.optString("cardExpiry"),
+            o.optString("cardSecurityCode"), o.optString("deviceLockType"),
+            o.optString("deviceLockValue"), o.optString("phoneNumber")
         )
     }
 }
