@@ -1,310 +1,188 @@
 package com.syp.passwordvault
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.UUID
 
-private val Background = Color(0xFF030817)
-private val SurfaceBlue = Color(0xFF141E39)
-private val SurfaceDeep = Color(0xFF0B142B)
-private val Ink = Color(0xFFF4F6FF)
+private val Bg = Color(0xFF030817)
+private val Panel = Color(0xFF121D39)
+private val Blue = Color(0xFF168BFF)
+private val Purple = Color(0xFF8747F5)
+private val White = Color(0xFFF4F6FF)
 private val Muted = Color(0xFFABB6D0)
-private val ElectricBlue = Color(0xFF087FFF)
-private val NeonCyan = Color(0xFF12C9FF)
-private val NeonPurple = Color(0xFF8A42FF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(3, 8, 23)
         window.navigationBarColor = android.graphics.Color.rgb(3, 8, 23)
-        setContent { SypApp() }
+        setContent { SypApp(this) }
     }
 }
 
 @Composable
-private fun SypApp() {
+private fun SypApp(context: Context) {
+    val store = remember { VaultStore(context) }
+    var unlocked by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf(!store.isConfigured()) }
     var page by remember { mutableStateOf("home") }
+    var message by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf(emptyList<VaultEntry>()) }
+    var selected by remember { mutableStateOf<VaultEntry?>(null) }
+    var editing by remember { mutableStateOf<VaultEntry?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) try {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(store.exportBackup()) }
+            message = "تم إنشاء النسخة الاحتياطية المشفرة."
+        } catch (e: Exception) { message = "تعذر إنشاء النسخة: ${e.message}" }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            context.contentResolver.openInputStream(uri)?.use { store.importBackup(it.readBytes()) }
+            entries = store.entries()
+            message = "تمت استعادة النسخة الاحتياطية."
+        } catch (e: Exception) { message = "تعذرت الاستعادة: ${e.message}" }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Background, surface = SurfaceBlue, primary = ElectricBlue,
-        secondary = NeonPurple, onBackground = Ink, onSurface = Ink
+        background = Bg, surface = Panel, primary = Blue, secondary = Purple,
+        onBackground = White, onSurface = White
     )) {
-        Box(Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF07152D), Background, Color(0xFF08051B)))
-        )) {
-            when (page) {
-                "home" -> HomeScreen(
-                    onAdd = { page = "add" }, onSearch = { page = "search" },
-                    onBackup = { page = "backup" }, onSettings = { page = "settings" },
-                    onDetail = { page = "detail" }
-                )
-                "add" -> AddScreen { page = "home" }
-                "search" -> SearchScreen(onBack = { page = "home" }, onDetail = { page = "detail" })
-                "backup" -> BackupScreen { page = "home" }
-                "settings" -> SettingsScreen { page = "home" }
-                else -> DetailScreen { page = "home" }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SypLogo(size: Int = 72) {
-    Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-        Icon(Icons.Default.Shield, null, tint = NeonCyan, modifier = Modifier.size((size * .92f).dp))
-        Icon(Icons.Default.Lock, null, tint = Ink, modifier = Modifier.size((size * .38f).dp))
-    }
-}
-
-@Composable
-private fun BrandBlock(compact: Boolean = false) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        SypLogo(if (compact) 54 else 76)
-        Text("SAVE YOUR", color = Ink, fontSize = if (compact) 19.sp else 24.sp, fontWeight = FontWeight.Black, lineHeight = 25.sp)
-        Text("PASSWORD", color = Ink, fontSize = if (compact) 19.sp else 24.sp, fontWeight = FontWeight.Black, lineHeight = 25.sp)
-        Text("━  SYP  ━", color = NeonCyan, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-@Composable
-private fun GradientButton(label: String, icon: ImageVector? = null, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(28.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-        contentPadding = PaddingValues(1.dp)
-    ) {
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))
-            .background(Brush.horizontalGradient(listOf(NeonPurple, ElectricBlue))),
-            contentAlignment = Alignment.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) { Icon(icon, null); Spacer(Modifier.width(8.dp)) }
-                Text(label, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Header(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Ink) }
-        Spacer(Modifier.width(8.dp))
-        Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    onAdd: () -> Unit, onSearch: () -> Unit, onBackup: () -> Unit,
-    onSettings: () -> Unit, onDetail: () -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, null, tint = Ink) }
-            Icon(Icons.Default.WorkspacePremium, null, tint = Color(0xFFFFC84A), modifier = Modifier.padding(12.dp))
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            BrandBlock(compact = true)
-            Spacer(Modifier.height(18.dp))
-            Surface(
-                color = Color.Transparent, shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF087CA8), RoundedCornerShape(22.dp))
-            ) {
-                Row(Modifier.background(Brush.linearGradient(listOf(Color(0xFF123E62), Color(0xFF101C3A))))
-                    .padding(horizontal = 18.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF123F50)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF42E9A0), modifier = Modifier.size(39.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("خزنتك آمنة", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("كل بياناتك محفوظة محلياً", color = Muted, fontSize = 12.sp)
-                    }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF07152D), Bg, Color(0xFF08051B))))) {
+            if (!unlocked) {
+                LockScreen(setup, message, onSubmit = { password ->
+                    try {
+                        if (setup) {
+                            store.createMasterPassword(password)
+                            setup = false
+                            unlocked = true
+                            entries = store.entries()
+                            message = "تم إنشاء خزنتك المشفرة."
+                        } else if (store.unlock(password)) {
+                            unlocked = true
+                            entries = store.entries()
+                            message = ""
+                        } else message = "كلمة المرور غير صحيحة."
+                    } catch (e: Exception) { message = e.message ?: "حدث خطأ." }
+                })
+            } else {
+                when (page) {
+                    "home" -> HomePage(entries, onAdd = { editing = null; page = "edit" },
+                        onOpen = { selected = it; page = "detail" },
+                        onBackup = { page = "backup" }, onSettings = { page = "settings" },
+                        onLock = { store.lock(); unlocked = false })
+                    "edit" -> EntryEditor(editing, onBack = { page = "home" }, onSave = { entry ->
+                        entries = if (entries.any { it.id == entry.id }) entries.map { if (it.id == entry.id) entry else it } else entries + entry
+                        store.saveEntries(entries)
+                        page = "home"
+                        message = "تم حفظ العنصر داخل الخزنة المشفرة."
+                    })
+                    "detail" -> selected?.let { entry -> DetailPage(entry, onBack = { page = "home" },
+                        onEdit = { editing = entry; page = "edit" },
+                        onDelete = {
+                            entries = entries.filterNot { it.id == entry.id }
+                            store.saveEntries(entries); page = "home"; message = "تم حذف العنصر."
+                        }, context = context) }
+                    "backup" -> BackupPage(onBack = { page = "home" },
+                        onExport = { exportLauncher.launch("SYP-backup.json") },
+                        onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
+                    "settings" -> SettingsPage(onBack = { page = "home" }, onLock = { store.lock(); unlocked = false })
                 }
-            }
-            Text("أقسامك", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 17.dp, bottom = 9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CategoryCard("حسابات الألعاب", "2", Icons.Default.SportsEsports, Modifier.weight(1f), onDetail)
-                CategoryCard("الحسابات", "3", Icons.Default.Language, Modifier.weight(1f), onDetail)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
-                CategoryCard("كلمات المرور", "4", Icons.Default.Key, Modifier.weight(1f), onDetail)
-                CategoryCard("ملاحظات سرية", "1", Icons.Default.Description, Modifier.weight(1f), onDetail)
-            }
-            Spacer(Modifier.height(15.dp))
-            GradientButton("إضافة عنصر جديد", Icons.Default.Add, onAdd)
-        }
-        NavigationBar(containerColor = Color(0xFF080F23), contentColor = Muted) {
-            NavigationBarItem(selected = true, onClick = {}, icon = { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية", fontSize = 10.sp) })
-            NavigationBarItem(selected = false, onClick = onSearch, icon = { Icon(Icons.Default.Search, null) }, label = { Text("بحث", fontSize = 10.sp) })
-            NavigationBarItem(selected = false, onClick = onBackup, icon = { Icon(Icons.Default.CloudUpload, null) }, label = { Text("النسخ الاحتياطي", fontSize = 9.sp) })
-            NavigationBarItem(selected = false, onClick = onSettings, icon = { Icon(Icons.Default.MoreHoriz, null) }, label = { Text("المزيد", fontSize = 10.sp) })
-        }
-    }
-}
-
-@Composable
-private fun CategoryCard(title: String, count: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = SurfaceBlue, shape = RoundedCornerShape(20.dp),
-        modifier = modifier.height(100.dp).border(1.dp, Color(0xFF202B4B), RoundedCornerShape(20.dp))) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, null, tint = Color(0xFF55AFFF), modifier = Modifier.size(31.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text("($count)", color = Muted, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun AddScreen(back: () -> Unit) {
-    val items = listOf(
-        Triple("حساب Google", Icons.Default.Language, Color(0xFF4285F4)),
-        Triple("حساب آخر", Icons.Default.Email, Color(0xFFB7C7E8)),
-        Triple("كلمة مرور", Icons.Default.Key, Color(0xFFFFC34D)),
-        Triple("رقم الهاتف", Icons.Default.Phone, Color(0xFF56B8FF)),
-        Triple("ملاحظة سرية", Icons.Default.Description, Color(0xFF9BBEFF)),
-        Triple("بطاقة بنكية", Icons.Default.CreditCard, Color(0xFF7BB7FF)),
-        Triple("أخرى", Icons.Default.MoreHoriz, Color(0xFF55C8FF))
-    )
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Header("إضافة عنصر جديد", back)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.height(18.dp))
-            items.forEach { (name, icon, tint) ->
-                Surface(color = SurfaceBlue, shape = RoundedCornerShape(17.dp),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(Modifier.padding(horizontal = 15.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ChevronLeft, null, tint = Muted)
-                        Spacer(Modifier.weight(1f))
-                        Text(name, color = Ink, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(14.dp))
-                        Icon(icon, null, tint = tint, modifier = Modifier.size(25.dp))
-                    }
+                if (message.isNotBlank()) {
+                    SnackbarHost(remember { SnackbarHostState() }, Modifier.align(Alignment.BottomCenter))
+                    Text(message, color = White, modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(12.dp).background(Panel, RoundedCornerShape(12.dp)).padding(12.dp))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LockScreen(setup: Boolean, message: String, onSubmit: (CharArray) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        Text("⬡", color = Color(0xFF16CFFF), fontSize = 68.sp, fontWeight = FontWeight.Black)
+        Text("SAVE YOUR PASSWORD", color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (setup) "أنشئ كلمة المرور الرئيسية" else "أدخل كلمة المرور الرئيسية", color = Muted)
+        Spacer(Modifier.height(28.dp))
+        Field("كلمة المرور الرئيسية", password, { password = it }, secret = true)
+        if (setup) Field("تأكيد كلمة المرور", confirm, { confirm = it }, secret = true)
+        if (message.isNotBlank()) Text(message, color = Color(0xFFFF9A9A), modifier = Modifier.padding(8.dp))
         Spacer(Modifier.height(12.dp))
-        GradientButton("التالي", Icons.Default.ArrowForward) { }
-        Spacer(Modifier.height(18.dp))
+        ActionButton(if (setup) "إنشاء الخزنة" else "فتح الخزنة") {
+            if (setup && password != confirm) return@ActionButton
+            onSubmit(password.toCharArray())
+            password = ""; confirm = ""
+        }
+        if (setup) Text("استخدم 10 أحرف على الأقل. لا يمكن استعادة الخزنة إذا نسيت كلمة المرور وفقدت النسخة الاحتياطية.",
+            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp))
     }
 }
 
 @Composable
-private fun SearchScreen(onBack: () -> Unit, onDetail: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Header("البحث", onBack)
-        Surface(color = SurfaceBlue, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Search, null, tint = Ink)
-                Spacer(Modifier.width(10.dp))
-                Text("ابحث عن أي عنصر...", color = Muted)
-            }
+private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onOpen: (VaultEntry) -> Unit,
+                     onBackup: () -> Unit, onSettings: () -> Unit, onLock: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val filtered = entries.filter { (it.title + it.username + it.url + it.category).contains(query, true) }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column { Text("SAVE YOUR", color = White, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("PASSWORD", color = Color(0xFF22C8FF), fontWeight = FontWeight.Black, fontSize = 18.sp) }
+            Row { TextButton(onClick = onSettings) { Text("الإعدادات") }; TextButton(onClick = onLock) { Text("قفل") } }
         }
-        listOf("Google" to "example@gmail.com", "Discord" to "discord.com", "Steam" to "steamcommunity.com", "YouTube" to "youtube.com").forEach { (name, detail) ->
-            Surface(onClick = onDetail, color = SurfaceBlue, shape = RoundedCornerShape(17.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Language, null, tint = NeonCyan, modifier = Modifier.size(31.dp))
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(name, color = Ink, fontWeight = FontWeight.Bold)
-                        Text(detail, color = Muted, fontSize = 12.sp)
-                    }
-                    Icon(Icons.Default.ChevronRight, null, tint = Muted)
-                }
-            }
+        Spacer(Modifier.height(20.dp))
+        Text("خزنتك المشفرة", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("${entries.size} عناصر محفوظة على هذا الجهاز", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(16.dp))
+        Field("ابحث في الخزنة...", query, { query = it })
+        Spacer(Modifier.height(12.dp))
+        ActionButton("＋  إضافة عنصر جديد", onAdd)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = onBackup) { Text("النسخ الاحتياطي") }
+            Text("لا توجد مزامنة سحابية", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterVertically))
         }
-    }
-}
-
-@Composable
-private fun DetailScreen(back: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Header("تفاصيل العنصر", back)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(34.dp))
-            Text("G", color = Color(0xFF4285F4), fontSize = 62.sp, fontWeight = FontWeight.Black)
-            Text("Google", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("example@gmail.com", color = Muted)
-            Spacer(Modifier.height(24.dp))
-            DetailRow("كلمة المرور", "••••••••", Icons.Default.Key)
-            DetailRow("رابط الدخول", "https://google.com", Icons.Default.Link)
-            Spacer(Modifier.height(20.dp))
-            GradientButton("نسخ الكل", Icons.Default.ContentCopy) { }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
-                Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("فتح الرابط")
+        if (filtered.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (entries.isEmpty()) "خزنتك فارغة. أضف أول عنصر." else "لا توجد نتائج.", color = Muted)
             }
-        }
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String, icon: ImageVector) {
-    Surface(color = SurfaceBlue, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = NeonCyan)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(label, color = Muted, fontSize = 11.sp)
-                Text(value, color = Ink, fontSize = 14.sp)
-            }
-            Icon(Icons.Default.ContentCopy, null, tint = Muted)
-        }
-    }
-}
-
-@Composable
-private fun SettingsScreen(back: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Header("الإعدادات", back)
-        val rows = listOf(
-            Triple("قفل التطبيق تلقائياً", "بعد 1 دقيقة من عدم الاستخدام", Icons.Default.AccessTime),
-            Triple("المصادقة البيومترية", "البصمة أو الوجه", Icons.Default.Fingerprint),
-            Triple("تشفير البيانات", "محمي بأقوى التشفير", Icons.Default.Lock),
-            Triple("النسخ الاحتياطي المشفر", "احفظ نسخة من بياناتك", Icons.Default.CloudUpload),
-            Triple("تغيير كلمة المرور الرئيسية", "", Icons.Default.Shield),
-            Triple("المظهر", "داكن", Icons.Default.DarkMode),
-            Triple("اللغة", "العربية", Icons.Default.Language)
-        )
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            rows.forEach { (title, subtitle, icon) ->
-                Surface(color = SurfaceBlue, shape = RoundedCornerShape(15.dp),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Row(Modifier.padding(horizontal = 13.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ChevronLeft, null, tint = Muted)
-                        Spacer(Modifier.weight(1f))
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            if (subtitle.isNotEmpty()) Text(subtitle, color = Muted, fontSize = 10.sp)
-                        }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(filtered, key = { it.id }) { item ->
+                Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("◆", color = Color(0xFF21BFFF), fontSize = 23.sp)
                         Spacer(Modifier.width(12.dp))
-                        Icon(icon, null, tint = NeonCyan, modifier = Modifier.size(25.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = White, fontWeight = FontWeight.Bold)
+                            Text(item.username.ifBlank { item.category }, color = Muted, fontSize = 12.sp)
+                        }
+                        Text("›", color = Muted, fontSize = 25.sp)
                     }
                 }
             }
@@ -313,29 +191,121 @@ private fun SettingsScreen(back: () -> Unit) {
 }
 
 @Composable
-private fun BackupScreen(back: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Header("النسخ الاحتياطي", back)
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(160.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.CloudUpload, null, tint = ElectricBlue, modifier = Modifier.size(125.dp))
-                Icon(Icons.Default.Shield, null, tint = NeonCyan, modifier = Modifier.size(48.dp).offset(x = 42.dp, y = 43.dp))
-            }
-            Text("احفظ نسخة احتياطية مشفرة", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text("يمكنك حفظ نسخة من بياناتك على جهازك أو نقلها إلى هاتف آخر.",
-                color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp))
-            Spacer(Modifier.height(15.dp))
-            GradientButton("إنشاء نسخة احتياطية", Icons.Default.Download) { }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(28.dp)) {
-                Icon(Icons.Default.Upload, null); Spacer(Modifier.width(8.dp)); Text("استعادة نسخة احتياطية")
-            }
-            Spacer(Modifier.height(18.dp))
-            Surface(color = SurfaceBlue, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Text("البيانات محفوظة محلياً ولا يتم إرسالها إلى أي خادم.",
-                    color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
-            }
+private fun EntryEditor(existing: VaultEntry?, onBack: () -> Unit, onSave: (VaultEntry) -> Unit) {
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var username by remember { mutableStateOf(existing?.username ?: "") }
+    var password by remember { mutableStateOf(existing?.password ?: "") }
+    var url by remember { mutableStateOf(existing?.url ?: "") }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var category by remember { mutableStateOf(existing?.category ?: "عام") }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeader(if (existing == null) "إضافة عنصر" else "تعديل العنصر", onBack)
+        Column(Modifier.weight(1f).padding(top = 12.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Field("اسم الحساب أو العنصر *", title, { title = it })
+            Field("اسم المستخدم أو البريد", username, { username = it })
+            Field("كلمة المرور", password, { password = it }, secret = true)
+            Field("رابط الموقع", url, { url = it })
+            Field("التصنيف", category, { category = it })
+            Field("ملاحظات", notes, { notes = it, })
         }
+        ActionButton("حفظ مشفر") {
+            if (title.isNotBlank()) onSave(VaultEntry(existing?.id ?: UUID.randomUUID().toString(),
+                title.trim(), username, password, url, notes, category))
+        }
+    }
+}
+
+@Composable
+private fun DetailPage(entry: VaultEntry, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, context: Context) {
+    var showPassword by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeader("تفاصيل العنصر", onBack)
+        Spacer(Modifier.height(20.dp))
+        Text(entry.title, color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(entry.category, color = Color(0xFF22C8FF))
+        Spacer(Modifier.height(18.dp))
+        DetailValue("اسم المستخدم", entry.username, context)
+        DetailValue("كلمة المرور", if (showPassword) entry.password else "••••••••••", context)
+        TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "إخفاء كلمة المرور" else "إظهار كلمة المرور") }
+        DetailValue("رابط الموقع", entry.url, context)
+        DetailValue("ملاحظات", entry.notes, context)
+        Spacer(Modifier.weight(1f))
+        ActionButton("تعديل", onEdit)
+        TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("حذف العنصر", color = Color(0xFFFF7B89)) }
+    }
+}
+
+@Composable
+private fun DetailValue(label: String, value: String, context: Context) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+        Text(label, color = Muted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value.ifBlank { "—" }, color = White, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+            }) { Text("نسخ") }
+        }
+        HorizontalDivider(color = Color(0xFF283453))
+    }
+}
+
+@Composable
+private fun BackupPage(onBack: () -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeader("النسخ الاحتياطي", onBack)
+        Spacer(Modifier.height(22.dp))
+        Text("نسخة احتياطية مشفرة", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("يتم تصدير ملف مشفر يمكنك نقله إلى جهاز آخر. احتفظ به في مكان آمن.", color = Muted, modifier = Modifier.padding(vertical = 12.dp))
+        ActionButton("إنشاء نسخة احتياطية", onExport)
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("استعادة نسخة احتياطية") }
+        Spacer(Modifier.height(20.dp))
+        Text("لا ترفع ملف النسخة الاحتياطية إلى مكان عام، ولا تشارك كلمة المرور الرئيسية مع أي شخص.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun SettingsPage(onBack: () -> Unit, onLock: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeader("الإعدادات", onBack)
+        Spacer(Modifier.height(16.dp))
+        Text("الحماية", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        Text("الخزنة تستخدم تشفير AES-GCM مع اشتقاق مفتاح من كلمة المرور الرئيسية. كلمة المرور الرئيسية لا تُحفظ كنص.", color = Muted, modifier = Modifier.padding(vertical = 12.dp))
+        Text("قفل الخزنة عند الانتهاء من استخدامها. المصادقة بالبصمة وإعدادات القفل التلقائي ستضاف بعد اختبارها على أجهزة Android المختلفة.", color = Muted)
+        Spacer(Modifier.weight(1f))
+        ActionButton("قفل الخزنة الآن", onLock)
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("‹", color = White, fontSize = 32.sp, modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
+        Text(title, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, onValue: (String) -> Unit, secret: Boolean = false) {
+    OutlinedTextField(value = value, onValueChange = onValue, label = { Text(label) },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), singleLine = !label.contains("ملاحظات"),
+        shape = RoundedCornerShape(15.dp), visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = White, unfocusedTextColor = White,
+            focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF354363),
+            focusedLabelColor = Color(0xFF22C8FF), unfocusedLabelColor = Muted,
+            cursorColor = Blue
+        ))
+}
+
+@Composable
+private fun ActionButton(label: String, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(28.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue),
+        contentPadding = PaddingValues(1.dp)) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Purple, Blue)), RoundedCornerShape(28.dp)),
+            contentAlignment = Alignment.Center) { Text(label, color = White, fontWeight = FontWeight.Bold) }
     }
 }
