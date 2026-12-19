@@ -3,6 +3,8 @@ package com.syp.passwordvault
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -327,8 +329,22 @@ private fun DetailPage(entry: VaultEntry, onBack: () -> Unit, onEdit: () -> Unit
         DetailValue("كلمة المرور", if (showPassword) entry.password else "••••••••••", context)
         TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "إخفاء كلمة المرور" else "إظهار كلمة المرور") }
         DetailValue("رابط الموقع", entry.url, context)
+        if (entry.url.isNotBlank()) {
+            OutlinedButton(onClick = {
+                try {
+                    val address = if (entry.url.startsWith("http://") || entry.url.startsWith("https://")) entry.url else "https://" + entry.url
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+                } catch (_: Exception) { }
+            }, modifier = Modifier.fillMaxWidth()) { Text("فتح الرابط") }
+        }
         DetailValue("ملاحظات", entry.notes, context)
         Spacer(Modifier.weight(1f))
+        ActionButton("نسخ الكل") {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val all = "العنصر: ${entry.title}\nاسم المستخدم: ${entry.username}\nكلمة المرور: ${entry.password}\nالرابط: ${entry.url}\nملاحظات: ${entry.notes}"
+            clipboard.setPrimaryClip(ClipData.newPlainText("SYP", all))
+        }
+        Spacer(Modifier.height(8.dp))
         ActionButton("تعديل", onEdit)
         TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("حذف العنصر", color = Color(0xFFFF7B89)) }
     }
