@@ -311,7 +311,9 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onSearch: () 
                      onCategory: (String) -> Unit, onBackup: () -> Unit,
                      onSettings: () -> Unit, onLock: () -> Unit) {
     val categories = listOf("🎮" to "حسابات الألعاب", "🌐" to "الحسابات",
-        "🔑" to "كلمات المرور", "🗒" to "ملاحظات سرية")
+        "🔑" to "كلمات المرور", "🗒" to "ملاحظات سرية",
+        "💳" to "بطاقات بنكية", "📱" to "أرقام الهواتف",
+        "🔐" to "رموز قفل الأجهزة")
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("⚙", color = White, fontSize = 25.sp, modifier = Modifier.clickable { onSettings() })
@@ -343,9 +345,16 @@ private fun HomePage(entries: List<VaultEntry>, onAdd: () -> Unit, onSearch: () 
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            categories.drop(2).forEach { (icon, name) ->
+            categories.drop(2).take(2).forEach { (icon, name) ->
                 VaultCategoryTile(icon, name, entries.count { it.category == name }, Modifier.weight(1f)) { onCategory(name) }
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            categories.drop(4).forEach { (icon, name) ->
+                VaultCategoryTile(icon, name, entries.count { it.category == name }, Modifier.weight(1f)) { onCategory(name) }
+            }
+            Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
         ActionButton("＋  إضافة عنصر جديد", onAdd)
@@ -378,8 +387,9 @@ private fun VaultCategoryTile(icon: String, title: String, count: Int, modifier:
 private fun AddTypePage(onBack: () -> Unit, onChoose: (String) -> Unit) {
     val types = listOf("حساب Google" to "الحسابات", "حساب آخر" to "الحسابات",
         "حساب لعبة" to "حسابات الألعاب", "كلمة مرور" to "كلمات المرور",
-        "رقم الهاتف" to "أخرى", "ملاحظة سرية" to "ملاحظات سرية",
-        "بطاقة بنكية" to "بطاقات بنكية", "أخرى" to "أخرى")
+        "رقم الهاتف" to "أرقام الهواتف", "ملاحظة سرية" to "ملاحظات سرية",
+        "بطاقة بنكية" to "بطاقات بنكية", "رمز قفل الهاتف" to "رموز قفل الأجهزة",
+        "أخرى" to "أخرى")
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader("إضافة عنصر جديد", onBack)
         Spacer(Modifier.height(18.dp))
@@ -400,7 +410,8 @@ private fun SearchPage(entries: List<VaultEntry>, categoryFilter: String, onBack
     var query by remember { mutableStateOf("") }
     val filtered = entries.filter {
         (categoryFilter.isBlank() || it.category == categoryFilter) &&
-            (it.title + it.username + it.url + it.category + it.notes).contains(query, true)
+            (it.title + it.username + it.url + it.category + it.notes + it.cardHolder +
+                it.cardNumber + it.phoneNumber + it.deviceLockType).contains(query, true)
     }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader("البحث", onBack)
@@ -432,6 +443,13 @@ private fun EntryEditor(existing: VaultEntry?, onBack: () -> Unit, onSave: (Vaul
     var url by remember { mutableStateOf(existing?.url ?: "") }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var category by remember { mutableStateOf(existing?.category ?: "عام") }
+    var cardHolder by remember { mutableStateOf(existing?.cardHolder ?: "") }
+    var cardNumber by remember { mutableStateOf(existing?.cardNumber ?: "") }
+    var cardExpiry by remember { mutableStateOf(existing?.cardExpiry ?: "") }
+    var cardSecurityCode by remember { mutableStateOf(existing?.cardSecurityCode ?: "") }
+    var deviceLockType by remember { mutableStateOf(existing?.deviceLockType ?: "PIN") }
+    var deviceLockValue by remember { mutableStateOf(existing?.deviceLockValue ?: "") }
+    var phoneNumber by remember { mutableStateOf(existing?.phoneNumber ?: "") }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         PageHeader(if (existing == null) "إضافة عنصر" else "تعديل العنصر", onBack)
         Column(Modifier.weight(1f).padding(top = 12.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -440,11 +458,45 @@ private fun EntryEditor(existing: VaultEntry?, onBack: () -> Unit, onSave: (Vaul
             Field("كلمة المرور", password, { password = it }, secret = true)
             Field("رابط الموقع", url, { url = it })
             Field("التصنيف", category, { category = it })
+            if (category == "بطاقات بنكية") {
+                Text("بيانات البطاقة", color = Color(0xFF22C8FF), fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 10.dp))
+                Field("اسم حامل البطاقة", cardHolder, { cardHolder = it })
+                Field("رقم البطاقة", cardNumber, { cardNumber = it }, secret = true)
+                Field("تاريخ الانتهاء (MM/YY)", cardExpiry, { cardExpiry = it })
+                Field("رمز الأمان", cardSecurityCode, { cardSecurityCode = it }, secret = true)
+            }
+            if (category == "أرقام الهواتف") {
+                Text("بيانات رقم الهاتف", color = Color(0xFF22C8FF), fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 10.dp))
+                Field("رقم الهاتف", phoneNumber, { phoneNumber = it })
+            }
+            if (category == "رموز قفل الأجهزة") {
+                Text("بيانات رمز قفل الجهاز", color = Color(0xFF22C8FF), fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 10.dp))
+                var lockMenu by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { lockMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("نوع الرمز: $deviceLockType")
+                    }
+                    DropdownMenu(expanded = lockMenu, onDismissRequest = { lockMenu = false }) {
+                        listOf("PIN", "Pattern", "Password").forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = {
+                                deviceLockType = option
+                                lockMenu = false
+                            })
+                        }
+                    }
+                }
+                Field("رمز القفل أو وصفه", deviceLockValue, { deviceLockValue = it }, secret = true)
+            }
             Field("ملاحظات", notes, { notes = it })
         }
         ActionButton("حفظ مشفر") {
             if (title.isNotBlank()) onSave(VaultEntry(existing?.id ?: UUID.randomUUID().toString(),
-                title.trim(), username, password, url, notes, category))
+                title.trim(), username, password, url, notes, category,
+                cardHolder, cardNumber, cardExpiry, cardSecurityCode,
+                deviceLockType, deviceLockValue, phoneNumber))
         }
     }
 }
@@ -470,11 +522,22 @@ private fun DetailPage(entry: VaultEntry, onBack: () -> Unit, onEdit: () -> Unit
                 } catch (_: Exception) { }
             }, modifier = Modifier.fillMaxWidth()) { Text("فتح الرابط") }
         }
+        if (entry.category == "بطاقات بنكية") {
+            DetailValue("اسم حامل البطاقة", entry.cardHolder, context)
+            DetailValue("رقم البطاقة", entry.cardNumber, context)
+            DetailValue("تاريخ الانتهاء", entry.cardExpiry, context)
+            DetailValue("رمز الأمان", if (showPassword) entry.cardSecurityCode else "••••", context)
+        }
+        if (entry.category == "أرقام الهواتف") DetailValue("رقم الهاتف", entry.phoneNumber, context)
+        if (entry.category == "رموز قفل الأجهزة") {
+            DetailValue("نوع رمز القفل", entry.deviceLockType, context)
+            DetailValue("رمز القفل", if (showPassword) entry.deviceLockValue else "••••", context)
+        }
         DetailValue("ملاحظات", entry.notes, context)
         Spacer(Modifier.weight(1f))
         ActionButton("نسخ الكل") {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val all = "العنصر: ${entry.title}\nاسم المستخدم: ${entry.username}\nكلمة المرور: ${entry.password}\nالرابط: ${entry.url}\nملاحظات: ${entry.notes}"
+            val all = "العنصر: ${entry.title}\nاسم المستخدم: ${entry.username}\nكلمة المرور: ${entry.password}\nالرابط: ${entry.url}\nحامل البطاقة: ${entry.cardHolder}\nرقم البطاقة: ${entry.cardNumber}\nانتهاء البطاقة: ${entry.cardExpiry}\nرقم الهاتف: ${entry.phoneNumber}\nنوع قفل الجهاز: ${entry.deviceLockType}\nرمز قفل الجهاز: ${entry.deviceLockValue}\nملاحظات: ${entry.notes}"
             clipboard.setPrimaryClip(ClipData.newPlainText("SYP", all))
         }
         Spacer(Modifier.height(8.dp))
