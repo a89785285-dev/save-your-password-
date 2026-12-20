@@ -136,8 +136,13 @@ fun trText(ar: String): String {
     maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current
 ) {
-    androidx.compose.material3.Text(trText(text), modifier, color, fontSize, fontStyle, fontWeight, letterSpacing,
-        textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style)
+    androidx.compose.material3.Text(
+        text = trText(text), modifier = modifier, color = color, fontSize = fontSize,
+        fontStyle = fontStyle, fontWeight = fontWeight, letterSpacing = letterSpacing,
+        textDecoration = textDecoration, textAlign = textAlign, lineHeight = lineHeight,
+        overflow = overflow, softWrap = softWrap, maxLines = maxLines, minLines = minLines,
+        onTextLayout = onTextLayout, style = style
+    )
 }
 val SCOL = listOf(Color(0xFF444444), cRd, Color(0xFFFFB04A), Color(0xFF9BE15D), cOk)
 val SLAB = listOf("", "ضعيفة", "مقبولة", "جيدة", "قوية")
