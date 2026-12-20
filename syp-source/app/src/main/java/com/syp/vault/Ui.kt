@@ -168,14 +168,14 @@ fun copy(c: Context, text: String) {
     Panel {
         Text("اللغة", fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = app.language == "ar", onClick = { app.setLanguage("ar") }, label = { Text("العربية") })
-            FilterChip(selected = app.language == "en", onClick = { app.setLanguage("en") }, label = { Text("English") })
+            FilterChip(selected = app.language == "ar", onClick = { app.chooseLanguage("ar") }, label = { Text("العربية") })
+            FilterChip(selected = app.language == "en", onClick = { app.chooseLanguage("en") }, label = { Text("English") })
         }
         Spacer(Modifier.height(8.dp))
         Text("المظهر", fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = app.theme == "dark", onClick = { app.setTheme("dark") }, label = { Text("داكن") })
-            FilterChip(selected = app.theme == "light", onClick = { app.setTheme("light") }, label = { Text("فاتح") })
+            FilterChip(selected = app.theme == "dark", onClick = { app.chooseTheme("dark") }, label = { Text("داكن") })
+            FilterChip(selected = app.theme == "light", onClick = { app.chooseTheme("light") }, label = { Text("فاتح") })
         }
     }
 }
