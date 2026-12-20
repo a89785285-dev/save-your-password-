@@ -117,8 +117,6 @@ fun trText(ar: String): String {
         "المفتاح السري (Base32)" to "Secret key (Base32)", "ملاحظة سرية" to "Secure note", "العنوان" to "Title",
         "الملاحظة" to "Note", "بطاقة بنكية" to "Bank card", "اسم البطاقة" to "Card name",
         "رقم البطاقة" to "Card number", "تاريخ الانتهاء" to "Expiry date", "القيمة" to "Value",
-        "محاولات كثيرة، انتظر $w ثانية" to "Too many attempts. Wait $w seconds",
-        "تحتاج انتباه (${a.bad.size})" to "Needs attention (${a.bad.size})"
     )
     exact[ar]?.let { return it }
     if (ar.startsWith("محاولات كثيرة، انتظر ")) return "Too many attempts. Wait " + ar.substringAfter("انتظر ").removeSuffix(" ثانية") + " seconds"\n    if (ar.startsWith("تحتاج انتباه (")) return "Needs attention (" + ar.substringAfter("(").removeSuffix(")") + ")"\n    if (ar.startsWith("بعد ") && ar.endsWith(" دقيقة من عدم الاستخدام")) return ar.removePrefix("بعد ").removeSuffix(" دقيقة من عدم الاستخدام") + " minutes of inactivity"
