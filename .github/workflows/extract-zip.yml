@@ -1,0 +1,32 @@
+
+name: Extract SYP ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "syp-kotlin.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          mkdir -p syp-source
+          unzip -o syp-kotlin.zip -d syp-source
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add syp-source
+          git commit -m "Extract SYP Kotlin source" || echo "No changes"
+          git push
