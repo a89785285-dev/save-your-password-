@@ -17,7 +17,7 @@ class MainActivity : FragmentActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         app = App(applicationContext)
         setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides if (app.language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 SypTheme { Root(app, this@MainActivity) }
             }
         }
