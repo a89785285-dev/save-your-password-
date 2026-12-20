@@ -78,6 +78,22 @@ object Crypto {
 
 class App(val ctx: Context) {
     val prefs = ctx.getSharedPreferences("syp", Context.MODE_PRIVATE)
+    var language by mutableStateOf(prefs.getString("language", "ar") ?: "ar")
+    var theme by mutableStateOf(prefs.getString("theme", "dark") ?: "dark")
+    init {
+        sypLanguage = language
+        applySypPalette(theme)
+    }
+    fun setLanguage(value: String) {
+        language = if (value == "en") "en" else "ar"
+        prefs.edit().putString("language", language).apply()
+        sypLanguage = language
+    }
+    fun setTheme(value: String) {
+        theme = if (value == "light") "light" else "dark"
+        prefs.edit().putString("theme", theme).apply()
+        applySypPalette(theme)
+    }
     private val file = File(ctx.filesDir, "vault.bin")
     var key: ByteArray? = null
     var salt = ByteArray(16)
