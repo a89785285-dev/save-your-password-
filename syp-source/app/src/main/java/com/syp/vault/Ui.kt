@@ -121,7 +121,9 @@ fun trText(ar: String): String {
         "رقم البطاقة" to "Card number", "تاريخ الانتهاء" to "Expiry date", "القيمة" to "Value",
     )
     exact[ar]?.let { return it }
-    if (ar.startsWith("محاولات كثيرة، انتظر ")) return "Too many attempts. Wait " + ar.substringAfter("انتظر ").removeSuffix(" ثانية") + " seconds"\n    if (ar.startsWith("تحتاج انتباه (")) return "Needs attention (" + ar.substringAfter("(").removeSuffix(")") + ")"\n    if (ar.startsWith("بعد ") && ar.endsWith(" دقيقة من عدم الاستخدام")) return ar.removePrefix("بعد ").removeSuffix(" دقيقة من عدم الاستخدام") + " minutes of inactivity"
+    if (ar.startsWith("محاولات كثيرة، انتظر ")) return "Too many attempts. Wait " + ar.substringAfter("انتظر ").removeSuffix(" ثانية") + " seconds"
+    if (ar.startsWith("تحتاج انتباه (")) return "Needs attention (" + ar.substringAfter("(").removeSuffix(")") + ")"
+    if (ar.startsWith("بعد ") && ar.endsWith(" دقيقة من عدم الاستخدام")) return ar.removePrefix("بعد ").removeSuffix(" دقيقة من عدم الاستخدام") + " minutes of inactivity"
     if (ar.startsWith("الطول: ")) return "Length: " + ar.removePrefix("الطول: ")
     if (ar.startsWith("ضعيفة: ")) return ar.replace("ضعيفة:", "Weak:").replace("مكررة:", "Repeated:").replace("قديمة (أكثر من 6 أشهر):", "Old (over 6 months):")
     return ar
