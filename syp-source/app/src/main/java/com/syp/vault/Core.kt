@@ -84,12 +84,12 @@ class App(val ctx: Context) {
         sypLanguage = language
         applySypPalette(theme)
     }
-    fun setLanguage(value: String) {
+    fun chooseLanguage(value: String) {
         language = if (value == "en") "en" else "ar"
         prefs.edit().putString("language", language).apply()
         sypLanguage = language
     }
-    fun setTheme(value: String) {
+    fun chooseTheme(value: String) {
         theme = if (value == "light") "light" else "dark"
         prefs.edit().putString("theme", theme).apply()
         applySypPalette(theme)
