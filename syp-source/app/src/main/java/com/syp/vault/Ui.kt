@@ -105,7 +105,7 @@ fun trText(ar: String): String {
         "مسح" to "Erase", "الإعدادات" to "Settings", "المصادقة البيومترية" to "Biometric authentication",
         "البصمة أو الوجه" to "Fingerprint or face", "لا توجد بصمة مسجّلة على الجهاز" to "No biometrics are enrolled on this device",
         "تعذّر تفعيل البصمة" to "Could not enable biometrics", "تشفير البيانات" to "Data encryption",
-        "قفل الآن" to "Lock now", "الحسابات" to "Accounts", "حسابات الألعاب" to "Gaming accounts",
+        "قفل الآن" to "Lock now", "مسح كل البيانات" to "Erase all data",\n        "AES-256-GCM + PBKDF2-SHA256 (250,000) • منع لقطات الشاشة • مسح الحافظة بعد 30 ثانية" to "AES-256-GCM + PBKDF2-SHA256 (250,000) • Screenshot protection • Clipboard cleared after 30 seconds", "الحسابات" to "Accounts", "حسابات الألعاب" to "Gaming accounts",
         "ملاحظات سرية" to "Secure notes", "كلمات المرور" to "Passwords", "أقفال الهاتف" to "Device locks",
         "بطاقات بنكية" to "Bank cards", "أخرى" to "Other", "أرقام (PIN)" to "Numbers (PIN)",
         "حروف / كلمة مرور" to "Letters / password", "حساب Google" to "Google account", "البريد الإلكتروني" to "Email",
