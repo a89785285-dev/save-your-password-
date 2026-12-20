@@ -39,7 +39,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.Unspecified
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -122,7 +121,7 @@ fun trText(ar: String): String {
         "تحتاج انتباه (${a.bad.size})" to "Needs attention (${a.bad.size})"
     )
     exact[ar]?.let { return it }
-    if (ar.startsWith("بعد ") && ar.endsWith(" دقيقة من عدم الاستخدام")) return ar.removePrefix("بعد ").removeSuffix(" دقيقة من عدم الاستخدام") + " minutes of inactivity"
+    if (ar.startsWith("محاولات كثيرة، انتظر ")) return "Too many attempts. Wait " + ar.substringAfter("انتظر ").removeSuffix(" ثانية") + " seconds"\n    if (ar.startsWith("تحتاج انتباه (")) return "Needs attention (" + ar.substringAfter("(").removeSuffix(")") + ")"\n    if (ar.startsWith("بعد ") && ar.endsWith(" دقيقة من عدم الاستخدام")) return ar.removePrefix("بعد ").removeSuffix(" دقيقة من عدم الاستخدام") + " minutes of inactivity"
     if (ar.startsWith("الطول: ")) return "Length: " + ar.removePrefix("الطول: ")
     if (ar.startsWith("ضعيفة: ")) return ar.replace("ضعيفة:", "Weak:").replace("مكررة:", "Repeated:").replace("قديمة (أكثر من 6 أشهر):", "Old (over 6 months):")
     return ar
