@@ -33,6 +33,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Unspecified
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -46,8 +53,89 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-val cBg = Color(0xFF070B1E); val cCard = Color(0xFF111733); val cAc = Color(0xFF6D5DF6); val cAc2 = Color(0xFF4F8BFF)
-val cMu = Color(0xFF8D96C6); val cBd = Color(0xFF222A56); val cOk = Color(0xFF2EE59D); val cRd = Color(0xFFFF5B6E)
+var cBg by mutableStateOf(Color(0xFF070B1E)); var cCard by mutableStateOf(Color(0xFF111733)); val cAc = Color(0xFF6D5DF6); val cAc2 = Color(0xFF4F8BFF)
+var cMu by mutableStateOf(Color(0xFF8D96C6)); var cBd by mutableStateOf(Color(0xFF222A56)); val cOk = Color(0xFF2EE59D); val cRd = Color(0xFFFF5B6E)
+var sypLanguage by mutableStateOf("ar")
+fun applySypPalette(mode: String) {
+    if (mode == "light") {
+        cBg = Color(0xFFF4F6FF); cCard = Color(0xFFFFFFFF); cMu = Color(0xFF59627E); cBd = Color(0xFFD9DFF2)
+    } else {
+        cBg = Color(0xFF070B1E); cCard = Color(0xFF111733); cMu = Color(0xFF8D96C6); cBd = Color(0xFF222A56)
+    }
+}
+fun trText(ar: String): String {
+    if (sypLanguage != "en") return ar
+    val exact = mapOf(
+        "ضعيفة" to "Weak", "مقبولة" to "Fair", "جيدة" to "Good", "قوية" to "Strong",
+        "تم النسخ (يُمسح بعد 30 ثانية)" to "Copied (cleared after 30 seconds)", "إخفاء" to "Hide", "إظهار" to "Show",
+        "تعذّر التحقق، استخدم كلمة المرور" to "Verification failed. Use your password",
+        "أنشئ كلمة المرور الرئيسية" to "Create your master password", "افتح خزنتك بأمان" to "Unlock your vault",
+        "فتح بالبصمة" to "Unlock with biometrics", "كلمة المرور الرئيسية" to "Master password",
+        "أعد كتابة كلمة المرور" to "Re-enter password", "إن نسيتها فلا يمكن استرجاع بياناتك لأن التشفير يعتمد عليها." to "If you forget it, your encrypted data cannot be recovered.",
+        "إنشاء الخزنة" to "Create vault", "فتح" to "Unlock", "كلمة المرور قصيرة (8 أحرف على الأقل)" to "Password is too short (at least 8 characters)",
+        "كلمتا المرور غير متطابقتين" to "Passwords do not match", "كلمة المرور غير صحيحة" to "Incorrect password",
+        "بياناتك مشفّرة على هذا الجهاز ولا يتم إرسالها لأي سيرفر" to "Your data is encrypted on this device and is not sent to a server",
+        "الرئيسية" to "Home", "بحث" to "Search", "النسخ الاحتياطي" to "Backup", "المزيد" to "More",
+        "خزنتك آمنة" to "Your vault is secure", "كل بياناتك محفوظة محلياً" to "All your data is stored locally",
+        "فحص الأمان" to "Security check", "كل شيء سليم" to "Everything looks good", "مولّد كلمات المرور" to "Password generator",
+        "كلمات قوية بنقرة" to "Strong passwords in one tap", "المفضلة" to "Favorites", "أقسامي" to "Categories",
+        "＋ إضافة عنصر جديد" to "＋ Add new item", "إضافة عنصر جديد" to "Add new item", "التالي" to "Next",
+        "مسح النقش" to "Clear pattern", "الحقل الأول مطلوب" to "The first field is required",
+        "المفتاح غير صالح (Base32)" to "Invalid key (Base32)", "نقش" to "Pattern", "ارسم نقشاً من 4 نقاط على الأقل" to "Draw a pattern using at least 4 dots",
+        "أدخل كلمة سر القفل" to "Enter the lock credential", "تعديل العنصر" to "Edit item", "توليد" to "Generate",
+        "حفظ" to "Save", "حذف العنصر؟" to "Delete item?", "حذف" to "Delete", "إلغاء" to "Cancel",
+        "تفاصيل العنصر" to "Item details", "رمز التحقق" to "Verification code", "نسخ الكل" to "Copy all",
+        "فتح الرابط" to "Open link", "تعذّر فتح الرابط" to "Could not open link", "لا توجد عناصر" to "No items",
+        "البحث" to "Search", "ابحث عن أي عنصر..." to "Search for any item...", "نسخ" to "Copy",
+        "توليد جديد" to "Generate again", "أحرف كبيرة (A-Z)" to "Uppercase (A-Z)", "أحرف صغيرة (a-z)" to "Lowercase (a-z)",
+        "أرقام (0-9)" to "Numbers (0-9)", "رموز (!@#$)" to "Symbols (!@#$)", "تحتاج انتباه" to "Needs attention",
+        "لا توجد مشاكل ✓" to "No issues ✓", "احفظ نسخة احتياطية مشفرة" to "Save an encrypted backup",
+        "النسخة مشفرة بكلمة مرورك الرئيسية الحالية، ويمكنك نقلها إلى جهاز آخر." to "The backup is encrypted with your current master password and can be moved to another device.",
+        "إنشاء نسخة احتياطية" to "Create backup", "نسخ النص" to "Copy text", "مشاركة" to "Share",
+        "استعادة نسخة" to "Restore backup", "الصق نص النسخة الاحتياطية" to "Paste backup text",
+        "كلمة المرور الرئيسية وقت إنشاء النسخة" to "Master password used when the backup was created",
+        "استعادة" to "Restore", "نص النسخة الاحتياطية غير صالح" to "Invalid backup text",
+        "تمت الاستعادة" to "Backup restored", "كلمة المرور غير صحيحة أو النسخة تالفة" to "Incorrect password or damaged backup",
+        "قفل التطبيق تلقائياً" to "Auto-lock app", "بعد دقيقة واحدة" to "After 1 minute", "بعد 5 دقائق" to "After 5 minutes",
+        "بعد 15 دقيقة" to "After 15 minutes", "بعد 30 دقيقة" to "After 30 minutes", "بدون قفل تلقائي" to "Never auto-lock",
+        "تغيير كلمة المرور الرئيسية" to "Change master password", "كلمة المرور الجديدة" to "New password",
+        "أعد كتابتها" to "Re-enter it", "سيتم تعطيل البصمة وعليك تفعيلها من جديد." to "Biometrics will be disabled and must be enabled again.",
+        "تم تغيير كلمة المرور" to "Password changed", "تغيير" to "Change", "مسح كل البيانات نهائياً؟" to "Permanently erase all data?",
+        "مسح" to "Erase", "الإعدادات" to "Settings", "المصادقة البيومترية" to "Biometric authentication",
+        "البصمة أو الوجه" to "Fingerprint or face", "لا توجد بصمة مسجّلة على الجهاز" to "No biometrics are enrolled on this device",
+        "تعذّر تفعيل البصمة" to "Could not enable biometrics", "تشفير البيانات" to "Data encryption",
+        "قفل الآن" to "Lock now", "الحسابات" to "Accounts", "حسابات الألعاب" to "Gaming accounts",
+        "ملاحظات سرية" to "Secure notes", "كلمات المرور" to "Passwords", "أقفال الهاتف" to "Device locks",
+        "بطاقات بنكية" to "Bank cards", "أخرى" to "Other", "أرقام (PIN)" to "Numbers (PIN)",
+        "حروف / كلمة مرور" to "Letters / password", "حساب Google" to "Google account", "البريد الإلكتروني" to "Email",
+        "رابط الدخول" to "Login URL", "حساب آخر" to "Other account", "اسم الموقع / الخدمة" to "Website / service name",
+        "اسم المستخدم / البريد" to "Username / email", "حساب لعبة" to "Game account", "اسم اللعبة / المنصة" to "Game / platform name",
+        "الاسم" to "Name", "رقم الهاتف" to "Phone number", "قفل الهاتف" to "Device lock",
+        "اسم الهاتف / الجهاز" to "Phone / device name", "نوع القفل" to "Lock type", "كلمة سر القفل" to "Lock credential",
+        "رمز التحقق (2FA)" to "Two-factor code (2FA)", "الخدمة / الحساب" to "Service / account",
+        "المفتاح السري (Base32)" to "Secret key (Base32)", "ملاحظة سرية" to "Secure note", "العنوان" to "Title",
+        "الملاحظة" to "Note", "بطاقة بنكية" to "Bank card", "اسم البطاقة" to "Card name",
+        "رقم البطاقة" to "Card number", "تاريخ الانتهاء" to "Expiry date", "القيمة" to "Value",
+        "محاولات كثيرة، انتظر $w ثانية" to "Too many attempts. Wait $w seconds",
+        "تحتاج انتباه (${a.bad.size})" to "Needs attention (${a.bad.size})"
+    )
+    exact[ar]?.let { return it }
+    if (ar.startsWith("بعد ") && ar.endsWith(" دقيقة من عدم الاستخدام")) return ar.removePrefix("بعد ").removeSuffix(" دقيقة من عدم الاستخدام") + " minutes of inactivity"
+    if (ar.startsWith("الطول: ")) return "Length: " + ar.removePrefix("الطول: ")
+    if (ar.startsWith("ضعيفة: ")) return ar.replace("ضعيفة:", "Weak:").replace("مكررة:", "Repeated:").replace("قديمة (أكثر من 6 أشهر):", "Old (over 6 months):")
+    return ar
+}
+@Composable fun Text(
+    text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified, fontStyle: FontStyle? = null, fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified, textDecoration: TextDecoration? = null, textAlign: TextAlign? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified, overflow: TextOverflow = TextOverflow.Clip, softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: (TextLayoutResult) -> Unit = {},
+    style: TextStyle = LocalTextStyle.current
+) {
+    androidx.compose.material3.Text(trText(text), modifier, color, fontSize, fontStyle, fontWeight, letterSpacing,
+        textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style)
+}
 val SCOL = listOf(Color(0xFF444444), cRd, Color(0xFFFFB04A), Color(0xFF9BE15D), cOk)
 val SLAB = listOf("", "ضعيفة", "مقبولة", "جيدة", "قوية")
 
@@ -63,6 +151,22 @@ fun copy(c: Context, text: String) {
     Handler(Looper.getMainLooper()).postDelayed({
         if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip() else cm.setPrimaryClip(ClipData.newPlainText("", ""))
     }, 30000)
+}
+
+@Composable fun LanguageThemeSettings(app: App) {
+    Panel {
+        Text("اللغة", fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = app.language == "ar", onClick = { app.setLanguage("ar") }, label = { Text("العربية") })
+            FilterChip(selected = app.language == "en", onClick = { app.setLanguage("en") }, label = { Text("English") })
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("المظهر", fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = app.theme == "dark", onClick = { app.setTheme("dark") }, label = { Text("داكن") })
+            FilterChip(selected = app.theme == "light", onClick = { app.setTheme("light") }, label = { Text("فاتح") })
+        }
+    }
 }
 
 @Composable fun Panel(mod: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
