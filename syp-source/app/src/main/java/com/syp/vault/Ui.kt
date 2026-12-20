@@ -57,6 +57,7 @@ var cBg by mutableStateOf(Color(0xFF070B1E)); var cCard by mutableStateOf(Color(
 var cMu by mutableStateOf(Color(0xFF8D96C6)); var cBd by mutableStateOf(Color(0xFF222A56)); val cOk = Color(0xFF2EE59D); val cRd = Color(0xFFFF5B6E)
 var sypLanguage by mutableStateOf("ar")
 fun applySypPalette(mode: String) {
+    sypThemeMode = mode
     if (mode == "light") {
         cBg = Color(0xFFF4F6FF); cCard = Color(0xFFFFFFFF); cMu = Color(0xFF59627E); cBd = Color(0xFFD9DFF2)
     } else {
@@ -66,6 +67,7 @@ fun applySypPalette(mode: String) {
 fun trText(ar: String): String {
     if (sypLanguage != "en") return ar
     val exact = mapOf(
+        "اللغة" to "Language", "المظهر" to "Appearance", "العربية" to "Arabic", "داكن" to "Dark", "فاتح" to "Light",
         "ضعيفة" to "Weak", "مقبولة" to "Fair", "جيدة" to "Good", "قوية" to "Strong",
         "تم النسخ (يُمسح بعد 30 ثانية)" to "Copied (cleared after 30 seconds)", "إخفاء" to "Hide", "إظهار" to "Show",
         "تعذّر التحقق، استخدم كلمة المرور" to "Verification failed. Use your password",
@@ -140,9 +142,12 @@ val SCOL = listOf(Color(0xFF444444), cRd, Color(0xFFFFB04A), Color(0xFF9BE15D), 
 val SLAB = listOf("", "ضعيفة", "مقبولة", "جيدة", "قوية")
 
 @Composable fun SypTheme(c: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = darkColorScheme(primary = cAc2, background = cBg, surface = cCard, onBackground = Color.White, onSurface = Color.White), content = c)
+    colorScheme = if (sypThemeMode == "light")
+        lightColorScheme(primary = cAc2, background = cBg, surface = cCard, onBackground = Color(0xFF151A2D), onSurface = Color(0xFF151A2D))
+    else darkColorScheme(primary = cAc2, background = cBg, surface = cCard, onBackground = Color.White, onSurface = Color.White),
+    content = c)
 
-fun toast(c: Context, m: String) = Toast.makeText(c, m, Toast.LENGTH_SHORT).show()
+fun toast(c: Context, m: String) = Toast.makeText(c, trText(m), Toast.LENGTH_SHORT).show()
 fun copy(c: Context, text: String) {
     val cm = c.getSystemService(ClipboardManager::class.java)
     val clip = ClipData.newPlainText("syp", text)
@@ -222,7 +227,7 @@ fun copy(c: Context, text: String) {
 }
 
 @Composable fun Root(app: App, act: FragmentActivity) {
-    Surface(Modifier.fillMaxSize(), color = cBg, contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = cBg, contentColor = if (sypThemeMode == "light") Color(0xFF151A2D) else Color.White) {
         if (!app.unlocked) LockScreen(app, act) else Main(app, act)
     }
 }
@@ -607,6 +612,7 @@ fun copy(c: Context, text: String) {
         confirmButton = { TextButton({ app.wipe() }) { Text("مسح", color = cRd) } }, dismissButton = { TextButton({ dlg = "" }) { Text("إلغاء") } })
     Screen("الإعدادات", null) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LanguageThemeSettings(app)
             Panel(onClick = { dlg = "lock" }) { Text("قفل التطبيق تلقائياً", fontWeight = FontWeight.Bold)
                 Text(if (app.lockMin == 0) "بدون قفل تلقائي" else "بعد ${app.lockMin} دقيقة من عدم الاستخدام", color = cMu, fontSize = 13.sp) }
             Panel { Row(verticalAlignment = Alignment.CenterVertically) {
