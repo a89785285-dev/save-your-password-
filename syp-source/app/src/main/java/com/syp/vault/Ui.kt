@@ -55,6 +55,7 @@ import java.util.UUID
 var cBg by mutableStateOf(Color(0xFF070B1E)); var cCard by mutableStateOf(Color(0xFF111733)); val cAc = Color(0xFF6D5DF6); val cAc2 = Color(0xFF4F8BFF)
 var cMu by mutableStateOf(Color(0xFF8D96C6)); var cBd by mutableStateOf(Color(0xFF222A56)); val cOk = Color(0xFF2EE59D); val cRd = Color(0xFFFF5B6E)
 var sypLanguage by mutableStateOf("ar")
+var sypThemeMode by mutableStateOf("dark")
 fun applySypPalette(mode: String) {
     sypThemeMode = mode
     if (mode == "light") {
